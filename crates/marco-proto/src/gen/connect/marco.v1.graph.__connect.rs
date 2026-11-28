@@ -62,6 +62,14 @@ pub type OwnedFilterRequestView = ::buffa::view::OwnedView<
 pub type OwnedFilterResponseView = ::buffa::view::OwnedView<
     crate::proto::marco::v1::__buffa::view::FilterResponseView<'static>,
 >;
+///Shorthand for `OwnedView<EdgesAmongRequestView<'static>>`.
+pub type OwnedEdgesAmongRequestView = ::buffa::view::OwnedView<
+    crate::proto::marco::v1::__buffa::view::EdgesAmongRequestView<'static>,
+>;
+///Shorthand for `OwnedView<EdgesAmongResponseView<'static>>`.
+pub type OwnedEdgesAmongResponseView = ::buffa::view::OwnedView<
+    crate::proto::marco::v1::__buffa::view::EdgesAmongResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<WriteRequestView<'static>>`.
 pub type OwnedWriteRequestView = ::buffa::view::OwnedView<
     crate::proto::marco::v1::__buffa::view::WriteRequestView<'static>,
@@ -350,6 +358,40 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::marco::v1::EdgesAmongResponse>
+for crate::proto::marco::v1::__buffa::view::EdgesAmongResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::marco::v1::EdgesAmongResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::marco::v1::__buffa::view::EdgesAmongResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 impl ::connectrpc::Encodable<crate::proto::marco::v1::WriteResponse>
 for crate::proto::marco::v1::__buffa::view::WriteResponseView<'_> {
     fn encode(
@@ -468,6 +510,12 @@ pub const GRAPH_FILTER_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::NoSideEffects);
+/// Static [`Spec`](::connectrpc::Spec) for the `EdgesAmong` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const GRAPH_EDGES_AMONG_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/marco.v1.Graph/EdgesAmong",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::NoSideEffects);
 /// Static [`Spec`](::connectrpc::Spec) for the `Write` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const GRAPH_WRITE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/marco.v1.Graph/Write",
@@ -480,11 +528,17 @@ pub const GRAPH_WRITE_BATCH_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::serve
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
-/// The graph API: actor-to-actor edges. Reads are open. Writes need the admin
-/// token (`Authorization: Bearer <token>`).
+/// The graph API: edges from actors to actors, and to records such as lists.
+/// Reads are open. Writes need the admin token (`Authorization: Bearer <token>`).
 ///
 /// Relations are named in config ("follow", "block", "listitem"). A rel field
 /// takes a name; an empty rels list means every relation.
+///
+/// Relationships and BlockPairs report relationships, also from config
+/// (marco serve --relationships): "follow" and "block", each one relation
+/// both ways, and "block_by_list", a mod list one side subscribes to that
+/// holds the other. Their rels take a relationship's name, or a relation's,
+/// which is that relation both ways.
 ///
 /// Lists: a list relation (listitem) keeps edges from a list to its members,
 /// and an actor field there takes the list's AT URI. ListOut of a list is its
@@ -564,8 +618,11 @@ pub trait Graph: Send + Sync + 'static {
             > + Send + use<'a, Self>,
         >,
     > + Send;
-    /// Per other and relation: the actor's record naming the other, and the
-    /// other's naming the actor (getRelationships). At most 100 others.
+    /// Per other and relationship: the actor's record naming the other, and
+    /// the other's naming the actor (getRelationships), or for a relationship
+    /// by list the lists. At most 100 others. With
+    /// via, also per other and via a list one side subscribes to that holds the
+    /// other side.
     ///
     /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
     ///
@@ -590,6 +647,8 @@ pub trait Graph: Send + Sync + 'static {
     > + Send;
     /// Per (a, b) pair: whether a blocks b and whether b blocks a
     /// (getBlockExistence over a response's author pairs). At most 1000 pairs.
+    /// With uris, also the block records' URIs. With via, also a list either
+    /// side subscribes to that holds the other.
     ///
     /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
     ///
@@ -717,6 +776,30 @@ pub trait Graph: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::marco::v1::FilterResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Every edge whose actor and subject are both in `actors`: how densely a
+    /// set of accounts follows (or blocks) itself. At most 10000 actors.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn edges_among<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::marco::v1::EdgesAmongRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::marco::v1::EdgesAmongResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -1016,6 +1099,35 @@ impl<S: Graph> GraphExt for S {
                 },
             )
             .with_spec(GRAPH_FILTER_SPEC)
+            .route_view_idempotent(
+                GRAPH_SERVICE_NAME,
+                "EdgesAmong",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::marco::v1::__buffa::view::EdgesAmongRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::marco::v1::EdgesAmongRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.edges_among(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::marco::v1::EdgesAmongResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(GRAPH_EDGES_AMONG_SPEC)
             .route_view_client_stream(
                 GRAPH_SERVICE_NAME,
                 "Write",
@@ -1164,6 +1276,12 @@ impl<T: Graph> ::connectrpc::Dispatcher for GraphServer<T> {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(true)
                         .with_spec(GRAPH_FILTER_SPEC),
+                )
+            }
+            "EdgesAmong" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(true)
+                        .with_spec(GRAPH_EDGES_AMONG_SPEC),
                 )
             }
             "Write" => {
@@ -1351,6 +1469,26 @@ impl<T: Graph> ::connectrpc::Dispatcher for GraphServer<T> {
                     svc.filter(ctx, req)
                         .await?
                         .encode::<crate::proto::marco::v1::FilterResponse>(format)
+                })
+            }
+            "EdgesAmong" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::marco::v1::EdgesAmongRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::marco::v1::__buffa::view::EdgesAmongRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::marco::v1::EdgesAmongRequest,
+                    >::from_parts(&req, &body);
+                    svc.edges_among(ctx, req)
+                        .await?
+                        .encode::<crate::proto::marco::v1::EdgesAmongResponse>(format)
                 })
             }
             "WriteBatch" => {
@@ -1816,6 +1954,46 @@ where
                 &self.transport,
                 &self.config,
                 GRAPH_FILTER_SPEC.with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the EdgesAmong RPC. Sends a request to /marco.v1.Graph/EdgesAmong.
+    pub async fn edges_among(
+        &self,
+        request: crate::proto::marco::v1::EdgesAmongRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::marco::v1::__buffa::view::EdgesAmongResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.edges_among_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the EdgesAmong RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn edges_among_with_options(
+        &self,
+        request: crate::proto::marco::v1::EdgesAmongRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::marco::v1::__buffa::view::EdgesAmongResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                GRAPH_EDGES_AMONG_SPEC.with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,
             )

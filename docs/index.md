@@ -34,9 +34,11 @@ Served unchanged at `/docs/<name>.html` and linked from the site.
 
 | Page | What's in it |
 |---|---|
+| [How marco stores the graph](storage-explainer.html) | DIDs to ids, out logs, in sets in Elias-Fano, deltas and tombstones, what's in RAM, each lookup step by step |
 | [Build and reads, whole network](p0-results.html) | The whole network built from the archive: build, size, open, reads, correctness |
 | [Durability and restarts, measured](p1-results.html) | Kill -9 tests, restart, Jetstream lag, checkpoint cost |
 | [Throughput and latency](perf.html) | Every Graph query through the server and in-process, throughput, latency, profiles |
 | [Read mix](read-mix.html) | Real app traffic turned into marco calls per active user |
 | [Rebuild from Scylla, measured](scylla-results.html) | scan-scylla on the whole network: scan, build, catch-up, correctness |
 | [Lists](lists-results.html) | The whole network with lists: size, build, list lookups and set operations |
+| [Via, measured](via-results.html) | List blocks by `via` on a synthetic graph: every request shape, the adversarial accounts, the read cap at 1,000 and 100 |

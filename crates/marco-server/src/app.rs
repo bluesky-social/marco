@@ -22,10 +22,10 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use arc_swap::{ArcSwap, Guard};
 use marco_core::did::classify;
-use marco_core::read::{Engine, Hold};
+use marco_core::read::{Engine, Hold, Source};
 use marco_core::relation::parse_uri;
 use marco_core::store::Storage;
-use marco_core::{segment, Added, Graph, Rec, Removed};
+use marco_core::{segment, Added, Graph, Rec, RelationshipSet, Removed};
 
 pub use marco_core::{Op, Status};
 
@@ -61,6 +61,8 @@ pub struct Config {
     pub admin_listen: String,
     /// /metrics and pprof without a token, for a scraper; off when None.
     pub ops_listen: Option<String>,
+    /// A second API listener (the same routes as `api_listen`), for a port the host can publish; off when None.
+    pub api_listen_extra: Option<String>,
     pub auth: AuthConfig,
     pub flags: Vec<FlagInfo>,
     /// How often the writes applied are written as a change segment.
@@ -82,6 +84,8 @@ pub struct Config {
     pub storage: Storage,
     /// Threads a request that misses moves to (`--miss-threads`).
     pub miss_threads: usize,
+    /// The most actors an EdgesAmong request takes (`--edges-among-max-actors`).
+    pub edges_among_max: usize,
     /// The process's memory limit, which the store keeps it under by giving back
     /// cache ([`crate::memory`]); None: no limit to keep.
     pub memory_limit: Option<u64>,
@@ -90,6 +94,13 @@ pub struct Config {
     /// The pace of background I/O (`--background-io`): compactions,
     /// checkpoint writes, verify and list stats.
     pub background: marco_core::store::io::Rate,
+    /// The most of a subscriber's newest records a via reads
+    /// (`--via-max-records`).
+    pub via_max_records: usize,
+    /// The relationships config (`--relationships`, its TOML); None is
+    /// [`marco_core::relationship::DEFAULT_CONFIG`] less what the snapshot
+    /// has no relations for.
+    pub relationships: Option<String>,
 }
 
 /// Distinct pages failing on the device within the storm window that take
@@ -110,6 +121,7 @@ impl Config {
             api_listen: "127.0.0.1:0".into(),
             admin_listen: "127.0.0.1:0".into(),
             ops_listen: None,
+            api_listen_extra: None,
             auth: AuthConfig::default(),
             flags: Vec::new(),
             segment_interval: Duration::from_secs(5),
@@ -121,9 +133,12 @@ impl Config {
             load: true,
             storage: Storage::from_env().unwrap_or_else(|e| panic!("{e:#}")),
             miss_threads: 64,
+            edges_among_max: crate::graph_svc::EDGES_AMONG_MAX,
             memory_limit: None,
             compaction: marco_core::CompactPolicy::default(),
             background: marco_core::store::io::Rate::default(),
+            via_max_records: marco_core::graph::VIA_MAX_RECORDS,
+            relationships: None,
         }
     }
 }
@@ -347,6 +362,10 @@ pub struct App {
     pub garbage_bytes: AtomicU64,
     /// When compactions committed, the last day's.
     pub compacted_at: Mutex<VecDeque<i64>>,
+    /// What Relationships and BlockPairs answer.
+    pub relationships: RelationshipSet,
+    /// The listeners' clean stop (`--shutdown-drain-secs`): `/readyz` is 503 once it begins.
+    pub drain: marco_ops::drain::Drain,
 }
 
 pub fn now_ms() -> i64 {
@@ -395,7 +414,7 @@ pub fn apply_planned(g: &mut Graph, mut t: Option<&mut Graph>, recs: &[Rec]) -> 
             ops > PLAN_OPS
         });
         let end = at + end.map_or(recs.len() - at, |e| e.max(1));
-        let mut hold = Hold::new();
+        let mut hold = Hold::new().source(Source::Write);
         g.plan(&recs[at..end].iter().collect::<Vec<_>>(), &mut hold);
         for r in &recs[at..end] {
             apply_rec_noting(g, r, &mut storage);
@@ -453,6 +472,27 @@ pub fn open_replayed(cfg: &Config, engine: &Arc<Engine>, upto: Option<u64>) -> R
     }
     g.quiet = false;
     Ok(Replayed { graph: g, cursors, segments: n, ops, last, skipped })
+}
+
+/// The relationships a marco serves: `--relationships`, every relation it
+/// names in the snapshot, or the default less what the snapshot lacks.
+fn relationships_of(cfg: &Config, rels: &marco_core::Relations) -> Result<RelationshipSet> {
+    match &cfg.relationships {
+        Some(toml) => {
+            let defs = marco_core::relationship::parse_toml(toml)?;
+            RelationshipSet::resolve(defs, rels).context("--relationships")
+        }
+        None => {
+            let (set, left_out) = RelationshipSet::bsky_default(rels);
+            if !left_out.is_empty() {
+                eprintln!(
+                    "marco: relationships: {} left out, the snapshot has no relations for it",
+                    left_out.join(", ")
+                );
+            }
+            Ok(set)
+        }
+    }
 }
 
 impl App {
@@ -542,9 +582,11 @@ impl App {
             sources.entry(s.clone()).or_default().expected = true;
         }
         let ready = cfg.expected_sources.is_empty();
+        let relationships = relationships_of(&cfg, g.relations())?;
         let spare = (!cfg.read_only).then(|| g.clone());
         let miss_pool = crate::pool::MissPool::new(cfg.miss_threads);
         let app = Arc::new(App {
+            relationships,
             cfg,
             engine,
             miss_pool,
@@ -568,6 +610,7 @@ impl App {
             resident: AtomicBool::new(resident),
             garbage_bytes: AtomicU64::new(0),
             compacted_at: Mutex::new(VecDeque::new()),
+            drain: marco_ops::drain::Drain::new(),
         });
         if let Some(spare) = spare {
             let tx = writer::spawn(app.clone(), spare, writer::Init { cursors, segment: last, ops });
@@ -606,7 +649,9 @@ impl App {
         self.graph().hidden(did)
     }
 
-    /// Checks ops before any applies, so a bad batch changes nothing.
+    /// Checks ops before any applies, so a bad batch changes nothing. The
+    /// subject and list rules are the ones every ingest path applies; an op
+    /// carries no record, so a relation's `when` isn't checked here.
     pub fn validate(g: &Graph, ops: &[Op]) -> Result<(), String> {
         for (i, op) in ops.iter().enumerate() {
             let uri = match op {
@@ -617,15 +662,12 @@ impl App {
                 return Err(format!("op {i}: no relation for {coll}"));
             };
             if let Op::Add { subject, list, .. } = op {
-                if classify(subject).is_none() {
-                    return Err(format!("op {i}: subject {subject:?} isn't a DID"));
+                let r = g.relations().get(rel);
+                if r.check_subject(uri, subject).is_err() {
+                    return Err(format!("op {i}: subject {subject:?} isn't {}", r.subject_desc()));
                 }
-                if g.relations().is_list(rel) {
-                    let owner = parse_uri(uri).map(|x| x.0);
-                    match list.as_deref().and_then(parse_uri) {
-                        Some((o, _, _)) if Some(o) == owner => {}
-                        _ => return Err(format!("op {i}: {coll} needs a list in the record's own repo")),
-                    }
+                if r.check_list(uri, list.as_deref()).is_err() {
+                    return Err(format!("op {i}: {coll} needs a list in the record's own repo"));
                 }
             }
         }

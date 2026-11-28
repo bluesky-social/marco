@@ -112,6 +112,11 @@ pub static MARCO_ERRS: LazyLock<IntCounterVec> = counter_vec!(
     "marco calls that failed, by method and kind (timeout, unavailable, other)",
     &["method", "kind"]
 );
+pub static MARCO_RETRIES: LazyLock<IntCounterVec> = counter_vec!(
+    "seek_marco_retries_total",
+    "marco calls tried a second time on a fresh connection, after a failure in transit or unavailable, by method",
+    &["method"]
+);
 
 // ---- the artifact
 pub static ARTIFACT_INFO: LazyLock<IntGaugeVec> = LazyLock::new(|| {
@@ -172,6 +177,10 @@ pub static JS_DECODE: LazyLock<IntCounter> =
 pub static JS_GAPS: LazyLock<IntCounter> = counter!(
     "seek_jetstream_gaps_total",
     "Replays whose first event came after the cursor asked for: the cursor was past Jetstream's window"
+);
+pub static JS_STUCK: LazyLock<IntCounter> = counter!(
+    "seek_jetstream_stuck_total",
+    "Sockets that went quiet while behind with nothing read past the cursor: the next dial moves on"
 );
 
 // ---- handle verification
@@ -247,6 +256,7 @@ pub fn init() {
     LazyLock::force(&INGEST_PANICS);
     for m in MARCO_METHODS {
         MARCO_SECONDS.with(&[m]);
+        MARCO_RETRIES.with_label_values(&[m]);
         for k in MARCO_ERRORS {
             MARCO_ERRS.with_label_values(&[m, k]);
         }
@@ -315,6 +325,7 @@ pub fn init() {
     LazyLock::force(&JS_RECONNECTS);
     LazyLock::force(&JS_DECODE);
     LazyLock::force(&JS_GAPS);
+    LazyLock::force(&JS_STUCK);
     LazyLock::force(&VERIFY_QUEUE);
     LazyLock::force(&LAST_SUCCESS);
     LazyLock::force(&PR_PASSES);

@@ -53,6 +53,10 @@ struct Serve {
     /// /metrics and /debug/pprof/{profile,heap} with no token, for a scraper. Keep it private; off by default.
     #[arg(long, env = "MARCO_OPS_LISTEN")]
     ops_listen: Option<String>,
+    /// A second listener with the same routes as --listen, on a port the host publishes to its LAN (the
+    /// mesh's service port isn't reachable that way). Off by default.
+    #[arg(long, env = "MARCO_LISTEN_EXTRA")]
+    listen_extra: Option<String>,
     /// A file holding the admin token. Without it (or a proxy header) Admin and Graph writes are off.
     #[arg(long, env = "MARCO_ADMIN_TOKEN_FILE")]
     admin_token_file: Option<PathBuf>,
@@ -152,6 +156,18 @@ struct Serve {
     /// Threads a request that misses the engine's cache moves to.
     #[arg(long, env = "MARCO_MISS_THREADS", default_value_t = 64)]
     miss_threads: usize,
+    /// The most of a subscriber's newest records a via reads (Relationships, BlockPairs and Filter),
+    /// whichever call or side names it. An empty answer that a read this cap stopped says so.
+    #[arg(long, env = "MARCO_VIA_MAX_RECORDS", default_value_t = marco_core::graph::VIA_MAX_RECORDS)]
+    via_max_records: usize,
+    /// A relationships config (TOML, [[relationship]] tables): what Relationships and BlockPairs
+    /// answer when a request names none. Default: follow, block and block_by_list, less those the
+    /// snapshot has no relations for.
+    #[arg(long, env = "MARCO_RELATIONSHIPS")]
+    relationships: Option<PathBuf>,
+    /// The most actors one EdgesAmong request takes.
+    #[arg(long, env = "MARCO_EDGES_AMONG_MAX_ACTORS", default_value_t = marco_server::graph_svc::EDGES_AMONG_MAX)]
+    edges_among_max_actors: usize,
     /// Caps the engine's frames below what --memory allows, skipping the minimum-budget check:
     /// for tests that want a starved cache.
     #[arg(long, env = "MARCO_MAX_FRAMES", hide = true)]
@@ -174,6 +190,15 @@ struct Serve {
     /// starts at the live tail).
     #[arg(long, env = "MARCO_ALLOW_GAP")]
     allow_gap: bool,
+    /// On SIGTERM or Ctrl-C, /readyz answers 503 and every listener keeps serving this many
+    /// seconds, so a load balancer takes marco out first (0: stop at once; a second signal cuts it
+    /// short).
+    #[arg(long, env = "MARCO_SHUTDOWN_DRAIN_SECS", default_value_t = 10.0)]
+    shutdown_drain_secs: f64,
+    /// Then the listeners stop accepting, HTTP/2 connections get a GOAWAY, and the requests in flight
+    /// have this many seconds to finish before ingest stops and the last segment is written.
+    #[arg(long, env = "MARCO_SHUTDOWN_GRACE_SECS", default_value_t = 10.0)]
+    shutdown_grace_secs: f64,
 }
 
 fn flags(m: &ArgMatches, s: &Serve) -> Vec<FlagInfo> {
@@ -211,11 +236,16 @@ fn flags(m: &ArgMatches, s: &Serve) -> Vec<FlagInfo> {
         ("memory", s.memory.clone()),
         ("memory_limit", s.memory_limit.clone().unwrap_or_else(|| "cgroup".into())),
         ("miss_threads", s.miss_threads.to_string()),
+        ("via_max_records", s.via_max_records.to_string()),
+        ("relationships", opt(&s.relationships)),
+        ("edges_among_max_actors", s.edges_among_max_actors.to_string()),
         ("jetstream", s.jetstream.clone().unwrap_or_else(|| "—".into())),
         ("jetstream_v2", s.jetstream_v2.clone().unwrap_or_else(|| "—".into())),
         ("firehose", s.firehose.clone().unwrap_or_else(|| "—".into())),
         ("source_retention_hours", s.source_retention_hours.to_string()),
         ("allow_gap", s.allow_gap.to_string()),
+        ("shutdown_drain_secs", s.shutdown_drain_secs.to_string()),
+        ("shutdown_grace_secs", s.shutdown_grace_secs.to_string()),
     ];
     rows.into_iter()
         .map(|(id, value)| {
@@ -299,14 +329,6 @@ fn auth(s: &Serve) -> Result<AuthConfig> {
     })
 }
 
-async fn shutdown_signal() {
-    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler");
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
-        _ = term.recv() => {}
-    }
-}
-
 fn main() -> Result<()> {
     let matches = Cli::command().get_matches();
     let cli = Cli::from_arg_matches(&matches)?;
@@ -350,6 +372,11 @@ fn main() -> Result<()> {
             if s.miss_threads == 0 {
                 bail!("--miss-threads must be at least 1");
             }
+            if s.via_max_records == 0 {
+                bail!("--via-max-records must be at least 1");
+            }
+            let drain = marco_ops::drain::secs("--shutdown-drain-secs", s.shutdown_drain_secs)?;
+            let grace = marco_ops::drain::secs("--shutdown-grace-secs", s.shutdown_grace_secs)?;
             let cfg = Config {
                 read_only: s.read_only,
                 api_read_only: s.api_read_only,
@@ -358,6 +385,7 @@ fn main() -> Result<()> {
                 api_listen: s.listen.clone(),
                 admin_listen: s.admin_listen.clone(),
                 ops_listen: s.ops_listen.clone(),
+                api_listen_extra: s.listen_extra.clone(),
                 auth: auth(&s)?,
                 flags: flags(m, &s),
                 segment_interval: std::time::Duration::from_secs_f64(s.segment_interval),
@@ -373,6 +401,13 @@ fn main() -> Result<()> {
                 expected_sources: source.iter().map(|s| s.name.clone()).collect(),
                 storage,
                 miss_threads: s.miss_threads,
+                via_max_records: s.via_max_records,
+                relationships: s
+                    .relationships
+                    .as_ref()
+                    .map(|p| std::fs::read_to_string(p).with_context(|| format!("--relationships {}", p.display())))
+                    .transpose()?,
+                edges_among_max: s.edges_among_max_actors,
                 memory_limit,
                 ..Config::new(s.snapshot.clone())
             };
@@ -406,7 +441,13 @@ fn main() -> Result<()> {
                     }
                     None => None,
                 };
-                shutdown_signal().await;
+                marco_ops::drain::signal().await;
+                eprintln!(
+                    "stopping: /readyz is 503; serving {drain:?} more (another signal cuts it short), then up to {grace:?} for requests in flight"
+                );
+                if !app.drain.run(drain, grace).await {
+                    eprintln!("requests still in flight after --shutdown-grace-secs: stopping anyway");
+                }
                 let _ = stop.send(true);
                 if let Some(t) = ingest {
                     let _ = tokio::time::timeout(std::time::Duration::from_secs(10), t).await;

@@ -36,9 +36,13 @@ pub mod __buffa {
     pub fn register_types(reg: &mut ::buffa::type_registry::TypeRegistry) {
         reg.register_json_any(super::__HAS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__HAS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__VIA_JSON_ANY);
+        reg.register_json_any(super::__VIA_LISTS_JSON_ANY);
+        reg.register_json_any(super::__PAIR_VIA_JSON_ANY);
         reg.register_json_any(super::__RELATIONSHIPS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__RELATIONSHIPS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__RELATIONSHIP_JSON_ANY);
+        reg.register_json_any(super::__VIA_ANSWER_JSON_ANY);
         reg.register_json_any(super::__RELATIONSHIP_EDGE_JSON_ANY);
         reg.register_json_any(super::__BLOCK_PAIR_JSON_ANY);
         reg.register_json_any(super::__BLOCK_PAIRS_REQUEST_JSON_ANY);
@@ -59,6 +63,10 @@ pub mod __buffa {
         reg.register_json_any(super::__FILTER_REQUEST_JSON_ANY);
         reg.register_json_any(super::__FILTER_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__DROPPED_JSON_ANY);
+        reg.register_json_any(super::__EDGES_AMONG_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__EDGES_AMONG_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AMONG_EDGE_JSON_ANY);
+        reg.register_json_any(super::__AMONG_COUNT_JSON_ANY);
         reg.register_json_any(super::__WRITE_OP_JSON_ANY);
         reg.register_json_any(super::__ADD_OP_JSON_ANY);
         reg.register_json_any(super::__DELETE_OP_JSON_ANY);
@@ -94,6 +102,7 @@ pub mod __buffa {
         reg.register_json_any(super::__DELTA_LIST_JSON_ANY);
         reg.register_json_any(super::__LIST_RELATIONS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_RELATIONS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__RELATIONSHIP_INFO_JSON_ANY);
         reg.register_json_any(super::__RELATION_INFO_JSON_ANY);
         reg.register_json_any(super::__GET_LIST_STATS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_LIST_STATS_RESPONSE_JSON_ANY);
@@ -133,6 +142,18 @@ pub use self::__buffa::view::HasResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::HasResponseOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::ViaView;
+#[doc(inline)]
+pub use self::__buffa::view::ViaOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ViaListsView;
+#[doc(inline)]
+pub use self::__buffa::view::ViaListsOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PairViaView;
+#[doc(inline)]
+pub use self::__buffa::view::PairViaOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::RelationshipsRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::RelationshipsRequestOwnedView;
@@ -144,6 +165,10 @@ pub use self::__buffa::view::RelationshipsResponseOwnedView;
 pub use self::__buffa::view::RelationshipView;
 #[doc(inline)]
 pub use self::__buffa::view::RelationshipOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ViaAnswerView;
+#[doc(inline)]
+pub use self::__buffa::view::ViaAnswerOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::RelationshipEdgeView;
 #[doc(inline)]
@@ -224,6 +249,22 @@ pub use self::__buffa::view::FilterResponseOwnedView;
 pub use self::__buffa::view::DroppedView;
 #[doc(inline)]
 pub use self::__buffa::view::DroppedOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::EdgesAmongRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::EdgesAmongRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::EdgesAmongResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::EdgesAmongResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AmongEdgeView;
+#[doc(inline)]
+pub use self::__buffa::view::AmongEdgeOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AmongCountView;
+#[doc(inline)]
+pub use self::__buffa::view::AmongCountOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::WriteOpView;
 #[doc(inline)]
@@ -364,6 +405,10 @@ pub use self::__buffa::view::ListRelationsRequestOwnedView;
 pub use self::__buffa::view::ListRelationsResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::ListRelationsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RelationshipInfoView;
+#[doc(inline)]
+pub use self::__buffa::view::RelationshipInfoOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::RelationInfoView;
 #[doc(inline)]

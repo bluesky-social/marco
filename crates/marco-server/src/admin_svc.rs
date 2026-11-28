@@ -33,18 +33,19 @@ fn stored(s: Stored) -> String {
 /// The Cache panel's numbers: the budget by part, lookups by structure,
 /// errors, and what checkpoints and compactions did.
 fn cache_pb(app: &App) -> Cache {
-    use marco_core::read::{Found, Structure};
+    use marco_core::read::{Found, Source, Structure};
     let b = crate::metrics::store_bytes(app);
     let st = app.engine.stats();
     let structures = Structure::ALL
         .iter()
         .filter(|&&s| s != Structure::Other)
         .map(|&s| {
-            let l = &st.lookups[s as usize];
+            // requests' and writes' lookups, as MarcoStoreHitRatioLow counts them
+            let l = [Source::Request, Source::Write].map(|src| st.lookups[src as usize][s as usize]);
             CacheStructure {
                 name: s.name().into(),
-                lookups: l.iter().sum(),
-                misses: l[Found::Miss as usize],
+                lookups: l.iter().flatten().sum(),
+                misses: l.iter().map(|f| f[Found::Miss as usize]).sum(),
                 ..Default::default()
             }
         })
@@ -570,6 +571,9 @@ impl svc::Admin for AdminApi {
                     non_tid: st.non_tid,
                     list: r.list.clone().unwrap_or_default(),
                     owner_of: r.owner_of.clone().unwrap_or_default(),
+                    subject_collection: r.subject_collection.clone().unwrap_or_default(),
+                    when: r.when.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    write_only: r.write_only,
                     ..Default::default()
                 }
             })
@@ -579,7 +583,30 @@ impl svc::Admin for AdminApi {
             list: g.relations().list.iter().filter(|r| r.owner_of.is_none()).cloned().collect(),
         };
         let config = toml::to_string(&user).unwrap_or_default();
-        Response::ok(ListRelationsResponse { relations, config, ..Default::default() })
+        let set = &self.0.relationships;
+        let relationships = set
+            .defs()
+            .iter()
+            .map(|d| RelationshipInfo {
+                name: d.name.clone(),
+                kind: d.kind.clone(),
+                relation: d.relation.clone().unwrap_or_default(),
+                subscription: d.subscription.clone().unwrap_or_default(),
+                membership: d.membership.clone().unwrap_or_default(),
+                list_filter: d.list_filter.clone().unwrap_or_default(),
+                blocks: d.blocks,
+                in_default: d.default,
+                private: d.private,
+                ..Default::default()
+            })
+            .collect();
+        Response::ok(ListRelationsResponse {
+            relations,
+            config,
+            relationships,
+            relationships_config: set.to_toml(),
+            ..Default::default()
+        })
     }
 
     async fn get_list_stats(

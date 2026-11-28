@@ -1,10 +1,10 @@
 # marco
 
-marco is a graph database for atproto actor-to-actor edges: follows, blocks, list items and any
-record whose subject is a DID. It holds who follows, blocks or lists whom for every account on the
-network, and answers the graph questions an appview asks while it hydrates a page. Does the
-viewer follow this author? Which of these 50 accounts block the viewer? Who are the mutuals? Which
-of these actors are on a mute list?
+marco is a graph database for atproto's social graph: follows, blocks, list items and any record
+whose subject is a DID or a record such as a list. It holds who follows, blocks or lists whom for
+every account on the network, and answers the graph questions an appview asks while it hydrates a
+page. Does the viewer follow this author? Which of these 50 accounts block the viewer? Who are the
+mutuals? Which of these actors are on a mute list?
 
 It's one binary on local disk. The whole network's 2.97B follows and blocks are a 38.5 GB
 snapshot, 13 B an edge, served from a 32-thread box with 61 GiB of RAM at about 1M `Has` calls a
@@ -20,7 +20,7 @@ firehose, or your own pipeline through the write API).
   on" and "these actors less the list's members" are all set operations.
 - **One API.** `marco.v1.Graph` is a ConnectRPC service: gRPC, gRPC-Web and JSON over POST from one
   proto (`proto/marco/v1`). `Has`, `Relationships`, `BlockPairs`, `ListOut`, `ListIn`, `Counts`,
-  `Intersect` and `Filter` read, and `Write` and `WriteBatch` write. → [Query API](docs/query-api.md)
+  `Intersect`, `Filter` and `EdgesAmong` read, and `Write` and `WriteBatch` write. → [Query API](docs/query-api.md)
 - **Several ways to build a snapshot.** `marco-load build` reads build input: zstd RowBinary rows
   per relation, which any exporter can write (a ClickHouse archive export, or a script). If you
   run an appview, `marco-load scan-scylla` reads its follows, blocks and list items tables in
@@ -107,8 +107,8 @@ The same pages are served at `/docs` by every `marco serve`.
 
 The measured results are standalone pages in `docs/`: the whole-network build and reads
 (`p0-results.html`), throughput and latency (`perf.html`), durability (`p1-results.html`), lists
-(`lists-results.html`), a read mix from real app traffic (`read-mix.html`) and the Scylla rebuild
-(`scylla-results.html`).
+(`lists-results.html`), a read mix from real app traffic (`read-mix.html`), the Scylla rebuild
+(`scylla-results.html`) and what a list-block `via` costs (`via-results.html`).
 
 ## seek
 
@@ -138,7 +138,7 @@ has the rest.
 | `marco-proto` | The API, generated from `proto/` |
 | `marco-ingest` | The Jetstream and firehose consumers |
 | `marco-load` | The bulk loader: `build`, `scan-scylla`, `fill-scylla`, `diff`, benches |
-| `marco-harness` | Source captures, the kill test, ingest lag, Jetstream retention, perf runs |
+| `marco-harness` | Source captures, the kill test, ingest lag, Jetstream retention, perf runs, `via`'s cost (`via-synth`, `via-bench`) |
 | `marco-ops` | `/metrics`, pprof CPU and heap profiles, the tracing switch |
 | `seek-core` | seek's index: folding, keys, the artifact, the overlay, ranking |
 | `seek-api` | seek's API: the dataplane's `bsky.Service/SearchActorsTypeahead` |

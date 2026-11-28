@@ -40,20 +40,25 @@ use crate::format6::SetWriter6;
 use crate::inset::{self, InList, PagedIn};
 use crate::obs::{self, Applied, Op};
 use crate::outlog::{self, OutBytes, OutList, PagedOut};
-use crate::read::{Engine, Hold, ReadCx, StorageError, R};
-use crate::relation::{parse_uri, RelId, Relations};
+use crate::read::{Engine, Hold, ReadCx, Source, StorageError, R};
+use crate::relation::{parse_uri, RelId, Relations, Skip};
 use crate::rkey::{self, is_tid, key_of};
 use crate::segment::{Rec, Status};
 use crate::snapshot::{
     decode_live, decode_stamps, decode_statuses, decode_tombs, write_directory, BaseDir, DidAt, DirParts, Meta, Side,
-    PAGED_FORMAT,
 };
 use crate::store::{Manifest, ShardFile, Store, DEFAULT_SHARDS};
 use crate::varint::u32_at;
 
+mod among;
 mod checkpoint;
+mod via;
+pub use among::{Among, AmongEdge, AmongPlan, AMONG_PROBE_COST};
 pub use checkpoint::{
     BaseSwap, CheckpointReport, CompactPolicy, Compacted, Garbage, Headroom, COMPACTION_STOPPED, SPACE_FILL,
+};
+pub use via::{
+    PairQuery, ViaCut, ViaCuts, ViaHit, ViaLists, ViaQuery, VIA_MASKED_PER_RECORD, VIA_MAX_LISTS, VIA_MAX_RECORDS,
 };
 
 /// Out logs at least this long get a by-subject index in a snapshot.
@@ -909,23 +914,52 @@ impl Graph {
         limit: usize,
         before: Option<u64>,
     ) -> R<Vec<(u64, u32)>> {
+        Ok(self.out_page_masked(cx, rel, actor, limit, before, usize::MAX)?.0)
+    }
+
+    /// `out_page`, passing at most `masked` base records that writes since
+    /// the checkpoint deleted or replaced: past that it stops with the newest
+    /// records down to where it stopped, and says so. A mass delete costs its
+    /// size until the next checkpoint folds it; this is the read that can't
+    /// afford that.
+    pub fn out_page_masked(
+        &self,
+        cx: &ReadCx<'_>,
+        rel: RelId,
+        actor: u32,
+        limit: usize,
+        before: Option<u64>,
+        masked: usize,
+    ) -> R<(Vec<(u64, u32)>, bool)> {
         let d = self.state[rel as usize].out.get(&actor);
         let hi = before.map_or(Bound::Unbounded, Bound::Excluded);
-        let adds: Vec<(u64, u32)> = d
+        let mut adds: Vec<(u64, u32)> = d
             .map(|d| d.adds.range((Bound::Unbounded, hi)).rev().take(limit).map(|(&k, &s)| (k, s)).collect())
             .unwrap_or_default();
         let mut base = Vec::with_capacity(limit.min(1024));
+        let (mut passed, mut stopped_at) = (0usize, None);
         if let Some(l) = self.base_out(cx, rel, actor)? {
             // base records the delta masks don't count toward the page
-            let want = limit.saturating_add(d.map_or(0, |d| d.dels.len() + d.adds.len()));
+            let want = limit.saturating_add(d.map_or(0, |d| (d.dels.len() + d.adds.len()).min(masked)));
             l.for_each_desc(cx, before, want, |k, s| {
-                if !d.is_some_and(|d| d.dels.contains_key(&k) || d.adds.contains_key(&k)) {
-                    base.push((k, s));
+                if d.is_some_and(|d| d.dels.contains_key(&k) || d.adds.contains_key(&k)) {
+                    passed += 1;
+                    if passed > masked {
+                        stopped_at = Some(k);
+                        return false;
+                    }
+                    return true;
                 }
+                base.push((k, s));
                 base.len() < limit
             })?;
         }
-        Ok(merge_by(base, adds, limit, |a, b| a.0 > b.0))
+        // a read cut short knows the records down to where it stopped, and an
+        // older add might sit behind base records it never reached
+        if let Some(f) = stopped_at {
+            adds.retain(|a| a.0 >= f);
+        }
+        Ok((merge_by(base, adds, limit, |a, b| a.0 > b.0), stopped_at.is_some()))
     }
 
     /// Every live record of `actor`, by rkey.
@@ -1557,6 +1591,20 @@ impl Graph {
         pend.map(|()| r)
     }
 
+    /// The URI of `from`'s newest record naming `to` in any of `rels`: a
+    /// block pair's hit as a record, whatever order `rels` is in.
+    pub fn block_uri(&self, cx: &ReadCx<'_>, rels: &[RelId], from: u32, to: u32) -> R<Option<String>> {
+        let mut newest: Option<(u64, RelId)> = None;
+        for &r in rels {
+            if let Some(k) = self.has_id(cx, r, from, to)? {
+                if newest.is_none_or(|(n, _)| k > n) {
+                    newest = Some((k, r));
+                }
+            }
+        }
+        Ok(newest.and_then(|(k, r)| self.uri(r, from, k)))
+    }
+
     /// `actors` without those any of `drop` hits: (rel, Out) drops the
     /// viewer's subjects, (rel, In) drops those naming the viewer.
     pub fn filter_id(&self, cx: &ReadCx<'_>, viewer: u32, actors: &[u32], drop: &[(RelId, Dir)]) -> R<Vec<u32>> {
@@ -1676,7 +1724,7 @@ impl Graph {
             Ok(t) => Ok(t),
             Err(m) => {
                 self.engine.set_plan_writes(true);
-                self.engine.resume_blocking(&mut Hold::new(), Some(m), |cx| f(self, cx))
+                self.engine.resume_blocking(&mut Hold::new().source(Source::Write), Some(m), |cx| f(self, cx))
             }
         };
         r.map_err(|e| anyhow::Error::new(e).context("a write's read failed"))
@@ -1691,17 +1739,20 @@ impl Graph {
         let Some((did, coll, rkey_s)) = parse_uri(uri) else { bail!("{uri:?} isn't a record URI") };
         let Some(rel) = self.rels.by_collection(coll) else { bail!("no relation for {coll}") };
         let owner = self.rels.owner_rel(rel);
-        let list = match (owner, list) {
-            (None, _) => None,
-            (Some(_), None) => bail!("{coll} records name their list"),
-            (Some(_), Some(l)) => match parse_uri(l) {
-                Some((o, _, _)) if o == did => Some(l),
-                Some(_) => bail!("{l} isn't in {did}'s repo"),
-                None => bail!("{l:?} isn't a record URI"),
-            },
+        let r = self.rels.get(rel);
+        let list = match r.check_list(uri, list) {
+            Ok(l) => l,
+            Err(Skip::NoList) => bail!("{coll} records name their list"),
+            Err(Skip::CrossRepo) => bail!("{} isn't in {did}'s repo", list.unwrap_or_default()),
+            Err(_) => bail!("{:?} isn't a record URI", list.unwrap_or_default()),
         };
+        if r.check_subject(uri, subject).is_err() {
+            bail!("{subject:?} isn't {}", r.subject_desc());
+        }
+        // a record's URI is a node, as a list is
+        let uri_subject = r.subject_records().is_some();
         let a = self.intern(did)?;
-        let s = self.intern(subject)?;
+        let s = if uri_subject { self.intern_node(subject)? } else { self.intern(subject)? };
         let l = list.map(|l| self.intern_node(l)).transpose()?;
         let (key, side) = key_of(rkey_s);
         let rec = owner.unwrap_or(rel);
@@ -2137,8 +2188,9 @@ impl Graph {
             m.statuses = body.statuses;
             w.finish("shard", &m)?;
         }
+        let requires = self.rels.requires();
         let meta = Meta {
-            format: PAGED_FORMAT,
+            format: crate::snapshot::dir_format(&requires),
             build: set.build,
             shard_width: set.width,
             n_ids: n,
@@ -2147,6 +2199,7 @@ impl Graph {
             subj_index: self.subj_index as u32,
             relations: self.rels.list.clone(),
             layout: crate::format6::LAYOUT,
+            requires,
         };
         set.finish(&meta, BTreeMap::new())?;
         Ok(())

@@ -2,7 +2,7 @@
 title: Operations
 section: Operations
 order: 100
-summary: "Running marco serve: the two listeners, every flag and its env var, the metrics, profiling and tracing, and the console."
+summary: "Running marco serve: the two listeners, every flag and its env var, health and a clean stop, the metrics, profiling and tracing, and the console."
 ---
 
 ```hero
@@ -98,7 +98,7 @@ console's Settings page shows each one's value and where it came from.
 | `--admin-operators` | `MARCO_ADMIN_OPERATORS` | | The logins the header may name, comma-separated. |
 | `--proxy-protocol-from` | `MARCO_PROXY_PROTOCOL_FROM` | | Addresses (CIDRs) whose connections start with a PROXY v2 header naming the caller. |
 | `--admin-proxy-peers` | `MARCO_ADMIN_PROXY_PEERS` | | The callers (TLV `0xE0`) whose header login is believed, comma-separated. |
-| `--export-token-file` | `MARCO_EXPORT_TOKEN_FILE` | | A token (16 characters at least, not the admin token) good for the checkpoint export alone: `/admin/checkpoint` and its files. Anywhere else on the admin listener it's a 403. |
+| `--export-token-file` | `MARCO_EXPORT_TOKEN_FILE` | | A token (16 characters at least, not the admin token) good for the checkpoint export alone: `/admin/checkpoint`, its files, and starting a checkpoint. Anywhere else on the admin listener it's a 403. |
 | `--jetstream URL` | `MARCO_JETSTREAM` | | Follow a Jetstream instance. |
 | `--jetstream-v2 URL` | `MARCO_JETSTREAM_V2` | | Follow a Jetstream v2 instance (`subscribeEvents`) by seq. Conflicts with `--jetstream` and `--firehose`. |
 | `--firehose URL` | `MARCO_FIREHOSE` | | Follow a relay's `subscribeRepos`. Conflicts with `--jetstream` and `--jetstream-v2`. |
@@ -119,11 +119,16 @@ console's Settings page shows each one's value and where it came from.
 | `--memory` | `MARCO_MEMORY` | | Required: the store's budget (`13GiB`, `6G`), its pinned sections, page cache and tables. Pages are read with `O_DIRECT` into the cache, every one checked against its sum; when the budget holds them all, open loads every page. It must hold the pinned sections, the shards' index and heads a second time (a checkpoint reads them again beside the old until its switch), and 2 GiB more, or marco won't start. The graph's deltas and the process live outside it, up to what `--memory-limit` leaves. |
 | `--memory-limit` | `MARCO_MEMORY_LIMIT` | the cgroup's `memory.max` | The whole process's limit (`8GiB`, or `none`). What the process holds beside `--memory` (the graph's deltas in both served copies, a checkpoint's replay, requests) past the limit less `--memory` less 512 MiB comes out of the cache, so a day of writes and its checkpoint stay under it. `marco_process_beside_bytes` is what it holds, `marco_store_bytes{part="reserved"}` what the cache gave up for it. |
 | `--miss-threads` | `MARCO_MISS_THREADS` | 64 | The threads a request that misses the cache moves to. A request that waits over a second for one gets `resource_exhausted`. |
+| `--via-max-records` | `MARCO_VIA_MAX_RECORDS` | 1000 | The most of a subscriber's newest records a `via` reads, whichever call or side names it ([What a via reads](query-api.md#what-a-via-reads)). An empty answer from a read this stopped says it's truncated. |
+| `--relationships FILE` | `MARCO_RELATIONSHIPS` | follow, block, block_by_list | `[[relationship]]` tables: what `Relationships` answers when a request names no `rels`, and what counts as a block in `BlockPairs` ([Relationships](relations.md#relationships)). Without it, the default less any entry whose relations the snapshot doesn't have. A config naming a relation the snapshot lacks stops the start. |
+| `--edges-among-max-actors` | `MARCO_EDGES_AMONG_MAX_ACTORS` | 10000 | The most actors an `EdgesAmong` request takes ([Query API](query-api.md#edgesamong)). |
 | `--trace-ratio` | `MARCO_TRACE_RATIO` | 0 | The share of ops that get a span, 0 to 1. |
 | `--otlp URL` | `MARCO_OTLP` | | An OTLP/HTTP collector's base URL for spans. |
 | `--ui-dir` | `MARCO_UI_DIR` | the embedded build | A built console and docs (`ui/dist`) to serve instead of the ones built into the binary. |
 | `--public-url` | `MARCO_PUBLIC_URL` | | The API listener's public origin (`https://marco.example.com`). The docs' and landing page's card tags use it, and the docs' read examples point at it. |
 | `--handle-resolver` | `MARCO_HANDLE_RESOLVER` | off | An XRPC host for `com.atproto.identity.resolveHandle` (`https://public.api.bsky.app`), behind `/resolve` for the explorer. |
+| `--shutdown-drain-secs` | `MARCO_SHUTDOWN_DRAIN_SECS` | 10 | On SIGTERM or Ctrl-C, how long `/readyz` answers 503 while every listener keeps serving ([Stopping](#stopping)). 0 stops at once. |
+| `--shutdown-grace-secs` | `MARCO_SHUTDOWN_GRACE_SECS` | 10 | Then, once the listeners stop accepting, how long the requests in flight have to finish. |
 
 `marco synth --out DIR [--actors N] [--shards N]` writes a synthetic snapshot with fake DIDs, for
 trying the console and the API without data.
@@ -135,7 +140,35 @@ trying the console and the API without data.
   why ([the ready gate](durability.md#the-ready-gate)). It also answers 503 `storage failing`
   while 64 or more distinct pages have failed their reads on the device (EIO after retries, or
   short) in the last 60 s: the disk is going. A few bad pages leave it ready; their requests fail
-  with `data_loss` or `unavailable` naming the page.
+  with `data_loss` or `unavailable` naming the page. From SIGTERM on it answers 503
+  `shutting down` ([Stopping](#stopping)).
+
+## Stopping
+
+```steps
+- title: SIGTERM or Ctrl-C
+  body: "`/readyz` answers 503 `shutting down` on both listeners, and every listener keeps serving for `--shutdown-drain-secs` (10 s): reads, writes and new connections. Each HTTP/1 answer says `Connection: close`, so a keep-alive client dials again. A second signal ends the drain early."
+- title: Stop accepting
+  body: "The listeners close, so a new connection is refused. Each HTTP/2 connection gets a GOAWAY, and its client opens its next stream on a new connection. An idle HTTP/1 connection closes."
+- title: Finish what's in flight
+  body: "Requests already running get up to `--shutdown-grace-secs` (10 s)."
+- title: Write the last segment
+  body: "The source's consumer gets up to 10 s to hand over what it read, then marco writes the last change segment, after a checkpoint that's running, and exits. Every write it acknowledged, in the drain too, is in the snapshot."
+```
+
+The drain is the time a load balancer takes to stop sending new connections. Kubernetes takes a
+terminating pod out of its Service's endpoints at once, but each node's proxy hears of it a moment
+later, and a load balancer that probes `/readyz` waits for its failure threshold. A client that holds
+connections through a Service, which pins each connection to one pod, moves off them: an HTTP/1
+client after its next answer in the drain, an HTTP/2 or gRPC client at the GOAWAY. So a client that
+follows them loses no request to a restart, as long as what's in flight finishes within the grace.
+No `preStop` sleep is needed; one adds to the time.
+
+Set the pod's `terminationGracePeriodSeconds` to the drain, plus the grace, plus 10 s for the
+consumer, plus the longest checkpoint `marco_checkpoint_seconds` shows (the last segment waits for a
+running checkpoint): about 90 s with the defaults on the whole network, where a checkpoint takes 25 to
+40 s. Kubernetes' default of 30 s is too short. At its end comes SIGKILL, and the writes since the
+last segment are gone, save what a source replays ([kill -9](durability.md#kill-9)).
 
 ## Metrics
 
@@ -147,6 +180,7 @@ A scraper that can't send the token reads the same text from `--ops-listen`, whi
 |---|---|---|
 | `marco_rpc_seconds` | `rpc`, `path` | RPC time in the server, request decoded to response encoded; `path` is `fast` (served on its worker) or `pool` (moved to the miss pool) |
 | `marco_rpc_errors_total` | `rpc`, `status` | RPCs that failed |
+| `marco_via_truncated_total` | `rpc`, `reason` | A subscriber's lists a `via` read only in part ([What a via reads](query-api.md#what-a-via-reads)): `cap`, it has more records than `--via-max-records`, or `deletes`, more deletes since the last checkpoint than a read passes |
 | `marco_proxy_header_refused_total` | | Connections from `--proxy-protocol-from` closed for a missing or bad PROXY v2 header |
 | `marco_op_seconds` | `op`, `rel` | API op latency: `has`, `relationships`, `out_list`, `in_list`, `counts`, `intersect`, `filter`, `add`, `delete` |
 | `marco_op_results_total` | `op`, `rel` | Items API ops returned |
@@ -159,7 +193,7 @@ A scraper that can't send the token reads the same text from `--ops-listen`, whi
 | `marco_ingest_connected` | `source` | 1 while the stream is open |
 | `marco_ingest_events_total` | `source`, `kind` | Events read |
 | `marco_ingest_ops_total` | `source`, `op` | Ops applied (`add`, `delete`, `status`) |
-| `marco_ingest_skipped_ops_total` | `source`, `reason` | Ops marco couldn't use (`bad_subject`, `bad_list`, `missing_block`…) |
+| `marco_ingest_skipped_ops_total` | `source`, `reason` | Ops marco couldn't use (`bad_subject`, `bad_list`, `missing_block`…), and records a relation's `when` doesn't keep (`unmatched`) |
 | `marco_ingest_decode_errors_total` | `source`, `reason` | Events that didn't decode |
 | `marco_ingest_reconnects_total` | `source`, `reason` | Streams dialled again |
 | `marco_ingest_apply_errors_total` | `source` | Sink writes that failed and were retried |
@@ -179,7 +213,7 @@ A scraper that can't send the token reads the same text from `--ops-listen`, whi
 | `marco_store_compaction_pending` | | Shards the running compaction has left, 0 when none runs |
 | `marco_store_bytes` | `part` | Where the budget is: `budget`, `pinned_dir`, `pinned_index`, `pinned_heads`, `pinned_tables`, `cache_main`, `cache_small`, `retired`, `pinned_frames`, `free`, `borrowed`, `garbage`, `reserved` (given up for what the process holds beside it, `--memory-limit`) |
 | `marco_process_beside_bytes`, `marco_store_reserve_short_bytes` | | With a memory limit: what the process holds beside the store (RSS less the store's books), and how much of what it should have given back the store couldn't |
-| `marco_store_lookups_total` | `structure`, `result`, `queue` | Page lookups by structure (`out_small`, `out_subj`, `out_rkey`, `out_bysubj`, `in_small`, `in_blocks`), `hit` or `miss`, and the queue a hit was in (`none` for a write's reads, which don't count as uses) |
+| `marco_store_lookups_total` | `structure`, `result`, `queue`, `source` | Page lookups by structure (`out_small`, `out_subj`, `out_rkey`, `out_bysubj`, `in_small`, `in_blocks`), `hit` or `miss`, the queue a hit was in (`none` for a write's reads, which don't count as uses, and pages read past the cache), and who read: `request` (RPCs), `write` (applying writes, replays included) or `job` (checkpoints, compactions, list stats, verifies, the console). The serving hit ratio leaves out `job` |
 | `marco_store_request_pages`, `marco_store_request_rounds` | `rpc` | Pages a request read from disk, and the rounds it waited |
 | `marco_store_miss_pool_busy`, `marco_store_miss_pool_wait_seconds`, `marco_store_busy_total` | | The miss pool's threads in use, the wait for one, and requests refused after a second |
 | `marco_store_io_seconds`, `marco_store_io_bytes_total`, `marco_store_io_queue_depth` | `queue` | Device reads by lane (`request`, `background`): latency per read call, bytes, reads waiting |
@@ -217,18 +251,33 @@ differed by up to 53 s while marco's own share of the lag stayed under 205 ms, s
 another instance before blaming marco ([Durability and restarts, measured](p1-results.html)). marco doesn't ship a
 Grafana dashboard yet.
 
+## Snapshot formats
+
+A snapshot's manifest, directory and shard files are format 6. The one exception is the directory
+of a snapshot whose relations use `subject_collection`, `$self`, `when` or `write_only`: it's
+format 7, and it names those features in `requires` ([Relations](relations.md#where-it-lives)). marco checks both
+before it serves or writes anything. A format or feature newer than the build fails with
+`... is newer than this build reads ...` or `... which this build doesn't know: open it with a newer
+build of marco`, and an older format with `... rebuild the snapshot`.
+
+Builds of marco from before those relation keys read format 6 alone. They refuse a format 7
+snapshot at open with `snapshot format 7, this build reads 6: rebuild the snapshot`, and serve
+nothing from it. So to roll a server back to such a build, give it a snapshot built without those
+relations first. A snapshot without them is format 6, and builds on either side open it.
+
 ## Checkpoint export
 
 Another process can copy the current checkpoint while marco keeps serving, checkpointing and
 compacting: seek's builder mirrors it to run PageRank, and it seeds a replica or takes a backup the
 same way. All of it is on the admin listener, behind the admin token, a proxy login, or the
-export token (`--export-token-file`), which opens the export and nothing else. At most 4 leases
+export token (`--export-token-file`), which opens these calls and nothing else. At most 4 leases
 and 8 file streams run at once; past that a call gets 429.
 
 | Call | What it does |
 |---|---|
 | `GET /admin/checkpoint?ttl=SECS` | A lease (default 1800 s, at most 6 h): the manifest, its checkpoint number, and every file it names with its name and size (no file is read: it answers at once) |
-| `GET /admin/checkpoint?peek=1` | The checkpoint number, build and time only, no lease |
+| `GET /admin/checkpoint?peek=1` | The checkpoint number, build and time, `segment_ops` (ops in the segments since it) and `job` (the running or last job: `kind`, `running`, `done`/`total` shards, `error`), no lease |
+| `POST /admin/checkpoint` | Starts a checkpoint, as the console's Checkpoint now does, and answers at once: 202 with `job` and the current `checkpoint`, 409 while a job (a checkpoint or a verify) holds the slot, 412 on `--read-only`. Poll peek until `job.running` is false, `job.error` is empty and `checkpoint` has moved. Before a planned restart this leaves only the minutes since to replay ([Restart](durability.md#restart)) |
 | `GET /admin/checkpoint/files/NAME?lease=ID` | One file, with `Range: bytes=A-` to resume |
 | `DELETE /admin/checkpoint?lease=ID` | Ends the lease |
 
@@ -236,9 +285,9 @@ A lease hard-links the files its manifest names into `<snapshot>.export/<lease>/
 filesystem has to allow hard links (it's the same one). A compaction or a newer checkpoint can delete
 the originals meanwhile and the copy still reads the leased checkpoint. The links go when the lease is
 deleted or its ttl passes, and a restart clears them all. File streams go through `--background-io`,
-so requests go first. The lease carries no checksums: a file never changes under its name (the
-checkpoint number is in it), and every section of a snapshot file has its own xxh3, which the reader
-checks. Copied files plus the manifest are a snapshot
+so requests go first. The lease carries no checksums: within a build a file never changes under its
+name (the checkpoint number is in it), and every section of a snapshot file has its own xxh3, which
+the reader checks. Copied files plus the manifest are a snapshot
 directory `marco serve` or `marco-load` can open.
 
 `marco-load mirror --url ADMIN --token-file FILE --dir DIR` keeps a local copy in sync. It takes a
@@ -246,6 +295,33 @@ lease, downloads only the files it doesn't have by name and size (a partial one 
 checks each fetched file against its own section checksums at local disk speed, unpaced (a file that
 fails is deleted and the sync fails, so the next run fetches it again), links them into `DIR/snap-<checkpoint>` and points `DIR/current` at it, then drops files no snapshot
 names. The first sync copies the whole snapshot, and later ones copy what the checkpoints since wrote.
+Names repeat across builds, though: every build's directory file is `directory.marco`, and a fresh
+build's shard files are `shard-000-00000000.marco` and on. So a local file is kept only if its footer
+names the checkpoint's build (and a shard file, the shard the manifest lists it under), and after the
+peer rebuilds, the mirror fetches those files again rather than linking the old build's beside the
+new one's.
+
+A replica seeded from its peer serves whatever relations the peer's checkpoint holds, since
+`marco serve` takes them from the snapshot. With `--relations FILE` the mirror refuses a checkpoint
+whose relations aren't FILE's. It fetches the directory file first, which holds them, and compares
+the names, their order and every key of each relation (companions included). A key this
+`marco-load` doesn't know counts as a difference. If they differ, it ends the lease and exits with
+code 3 before it fetches any other file, leaving `DIR/current` as it was. Any other failure exits 1
+(a usage error 2), so a script can tell "build this snapshot yourself" from "try the peer again":
+
+```bash local
+marco-load mirror --url http://peer:7301 --token-file export-token --dir /data/mirror \
+  --relations /etc/marco/relations.toml
+case $? in
+  0) ;;   # /data/mirror/current holds a checkpoint with these relations
+  3) ;;   # the peer serves other relations: build the snapshot from the source instead
+  *) ;;   # anything else: try the peer again later
+esac
+```
+
+Without `--relations` the mirror takes the checkpoint whatever its relations. The mirror only
+replaces its own `DIR/snap-*`: other snapshot directories beside it, such as an older snapshot,
+are the caller's to remove.
 
 ## Profiling and tracing
 

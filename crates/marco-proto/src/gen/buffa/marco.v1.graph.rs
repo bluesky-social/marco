@@ -581,6 +581,726 @@ pub const __HAS_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buff
     from_json: ::buffa::type_registry::any_from_json::<HasResponse>,
     is_wkt: false,
 };
+/// Two hops in one direction: a subscriber's lists, and whether one of them
+/// holds a member. For DIR_OUT the subscriber is the request's actor and the
+/// member each other; DIR_IN is the reverse. The answer is one matching
+/// list's URI (the same one from call to call while the lists and
+/// subscriptions don't change), or empty. A list whose owner is taken down or
+/// deleted never matches.
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize)]
+#[serde(default)]
+pub struct Via {
+    /// Required: the list relation whose members count (listitem).
+    ///
+    /// Field 3: `members`
+    #[serde(
+        rename = "members",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub members: ::buffa::alloc::string::String,
+    /// Optional, a filter on which lists count: only a list that a live
+    /// record of this relation names (modlist: the list's own record, while
+    /// it's a mod list). A relation whose subjects are records. Empty: any list.
+    ///
+    /// Field 4: `kind`
+    #[serde(
+        rename = "kind",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub kind: ::buffa::alloc::string::String,
+    /// Required: DIR_OUT or DIR_IN.
+    ///
+    /// Field 5: `dir`
+    #[serde(
+        rename = "dir",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub dir: ::buffa::EnumValue<Dir>,
+    #[serde(flatten)]
+    pub source: ::core::option::Option<__buffa::oneof::via::Source>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for Via {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("Via")
+            .field("members", &self.members)
+            .field("kind", &self.kind)
+            .field("dir", &self.dir)
+            .field("source", &self.source)
+            .finish()
+    }
+}
+impl Via {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.Via";
+}
+::buffa::impl_default_instance!(Via);
+impl ::buffa::MessageName for Via {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "Via";
+    const FULL_NAME: &'static str = "marco.v1.Via";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.Via";
+}
+impl ::buffa::Message for Via {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if let ::core::option::Option::Some(ref v) = self.source {
+            match v {
+                __buffa::oneof::via::Source::Rel(x) => {
+                    size += 1u64 + ::buffa::types::string_encoded_len(x) as u64;
+                }
+                __buffa::oneof::via::Source::Lists(x) => {
+                    let __slot = __cache.reserve();
+                    let inner = x.compute_size(__cache);
+                    __cache.set(__slot, inner);
+                    size
+                        += 1u64 + ::buffa::encoding::varint_len(inner as u64) as u64
+                            + inner as u64;
+                }
+            }
+        }
+        if !self.members.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.members) as u64;
+        }
+        if !self.kind.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.kind) as u64;
+        }
+        {
+            let val = self.dir.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if let ::core::option::Option::Some(ref v) = self.source {
+            match v {
+                __buffa::oneof::via::Source::Rel(x) => {
+                    ::buffa::types::put_string_field(1u32, x, buf);
+                }
+                __buffa::oneof::via::Source::Lists(x) => {
+                    ::buffa::types::put_len_delimited_header(
+                        2u32,
+                        u64::from(__cache.consume_next()),
+                        buf,
+                    );
+                    x.write_to(__cache, buf);
+                }
+            }
+        }
+        if !self.members.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.members, buf);
+        }
+        if !self.kind.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.kind, buf);
+        }
+        {
+            let val = self.dir.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(5u32, val, buf);
+            }
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                self.source = ::core::option::Option::Some(
+                    __buffa::oneof::via::Source::Rel(::buffa::types::decode_string(buf)?),
+                );
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                if let ::core::option::Option::Some(
+                    __buffa::oneof::via::Source::Lists(ref mut existing),
+                ) = self.source
+                {
+                    ::buffa::Message::merge_length_delimited(&mut **existing, buf, ctx)?;
+                } else {
+                    let mut val = ::core::default::Default::default();
+                    ::buffa::Message::merge_length_delimited(&mut val, buf, ctx)?;
+                    self.source = ::core::option::Option::Some(
+                        __buffa::oneof::via::Source::Lists(
+                            ::buffa::alloc::boxed::Box::new(val),
+                        ),
+                    );
+                }
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.members, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.kind, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.dir = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.source = ::core::option::Option::None;
+        self.members.clear();
+        self.kind.clear();
+        self.dir = ::buffa::EnumValue::from(0);
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for Via {
+    const PROTO_FQN: &'static str = "marco.v1.Via";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for Via {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl<'de> ::serde::de::Visitor<'de> for _V {
+            type Value = Via;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str("struct Via")
+            }
+            #[allow(clippy::field_reassign_with_default)]
+            fn visit_map<A: ::serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> ::core::result::Result<Via, A::Error> {
+                let mut __f_members: ::core::option::Option<
+                    ::buffa::alloc::string::String,
+                > = None;
+                let mut __f_kind: ::core::option::Option<
+                    ::buffa::alloc::string::String,
+                > = None;
+                let mut __f_dir: ::core::option::Option<::buffa::EnumValue<Dir>> = None;
+                let mut __oneof_source: ::core::option::Option<
+                    __buffa::oneof::via::Source,
+                > = None;
+                while let Some(key) = map.next_key::<::buffa::alloc::string::String>()? {
+                    match key.as_str() {
+                        "members" => {
+                            __f_members = Some({
+                                struct _S;
+                                impl<'de> ::serde::de::DeserializeSeed<'de> for _S {
+                                    type Value = ::buffa::alloc::string::String;
+                                    fn deserialize<D: ::serde::Deserializer<'de>>(
+                                        self,
+                                        d: D,
+                                    ) -> ::core::result::Result<
+                                        ::buffa::alloc::string::String,
+                                        D::Error,
+                                    > {
+                                        ::buffa::json_helpers::proto_string::deserialize(d)
+                                    }
+                                }
+                                map.next_value_seed(_S)?
+                            });
+                        }
+                        "kind" => {
+                            __f_kind = Some({
+                                struct _S;
+                                impl<'de> ::serde::de::DeserializeSeed<'de> for _S {
+                                    type Value = ::buffa::alloc::string::String;
+                                    fn deserialize<D: ::serde::Deserializer<'de>>(
+                                        self,
+                                        d: D,
+                                    ) -> ::core::result::Result<
+                                        ::buffa::alloc::string::String,
+                                        D::Error,
+                                    > {
+                                        ::buffa::json_helpers::proto_string::deserialize(d)
+                                    }
+                                }
+                                map.next_value_seed(_S)?
+                            });
+                        }
+                        "dir" => {
+                            __f_dir = Some({
+                                struct _S;
+                                impl<'de> ::serde::de::DeserializeSeed<'de> for _S {
+                                    type Value = ::buffa::EnumValue<Dir>;
+                                    fn deserialize<D: ::serde::Deserializer<'de>>(
+                                        self,
+                                        d: D,
+                                    ) -> ::core::result::Result<
+                                        ::buffa::EnumValue<Dir>,
+                                        D::Error,
+                                    > {
+                                        ::buffa::json_helpers::proto_enum::deserialize(d)
+                                    }
+                                }
+                                map.next_value_seed(_S)?
+                            });
+                        }
+                        "rel" => {
+                            let v: ::core::option::Option<
+                                ::buffa::alloc::string::String,
+                            > = map
+                                .next_value_seed(
+                                    ::buffa::json_helpers::NullableDeserializeSeed(
+                                        ::buffa::json_helpers::DefaultDeserializeSeed::<
+                                            ::buffa::alloc::string::String,
+                                        >::new(),
+                                    ),
+                                )?;
+                            if let Some(v) = v {
+                                if __oneof_source.is_some() {
+                                    return Err(
+                                        ::serde::de::Error::custom(
+                                            "multiple oneof fields set for 'source'",
+                                        ),
+                                    );
+                                }
+                                __oneof_source = Some(__buffa::oneof::via::Source::Rel(v));
+                            }
+                        }
+                        "lists" => {
+                            let v: ::core::option::Option<ViaLists> = map
+                                .next_value_seed(
+                                    ::buffa::json_helpers::NullableDeserializeSeed(
+                                        ::buffa::json_helpers::DefaultDeserializeSeed::<
+                                            ViaLists,
+                                        >::new(),
+                                    ),
+                                )?;
+                            if let Some(v) = v {
+                                if __oneof_source.is_some() {
+                                    return Err(
+                                        ::serde::de::Error::custom(
+                                            "multiple oneof fields set for 'source'",
+                                        ),
+                                    );
+                                }
+                                __oneof_source = Some(
+                                    __buffa::oneof::via::Source::Lists(
+                                        ::buffa::alloc::boxed::Box::new(v),
+                                    ),
+                                );
+                            }
+                        }
+                        _ => {
+                            map.next_value::<::serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                let mut __r = <Via as ::core::default::Default>::default();
+                if let ::core::option::Option::Some(v) = __f_members {
+                    __r.members = v;
+                }
+                if let ::core::option::Option::Some(v) = __f_kind {
+                    __r.kind = v;
+                }
+                if let ::core::option::Option::Some(v) = __f_dir {
+                    __r.dir = v;
+                }
+                __r.source = __oneof_source;
+                Ok(__r)
+            }
+        }
+        d.deserialize_map(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for Via {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __VIA_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.Via",
+    to_json: ::buffa::type_registry::any_to_json::<Via>,
+    from_json: ::buffa::type_registry::any_from_json::<Via>,
+    is_wkt: false,
+};
+pub mod via {
+    #[allow(unused_imports)]
+    use super::*;
+    #[doc(inline)]
+    pub use super::__buffa::oneof::via::Source;
+    #[doc(inline)]
+    pub use super::__buffa::view::oneof::via::Source as SourceView;
+}
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ViaLists {
+    /// Field 1: `uris`
+    #[serde(
+        rename = "uris",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub uris: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ViaLists {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ViaLists").field("uris", &self.uris).finish()
+    }
+}
+impl ViaLists {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.ViaLists";
+}
+::buffa::impl_default_instance!(ViaLists);
+impl ::buffa::MessageName for ViaLists {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "ViaLists";
+    const FULL_NAME: &'static str = "marco.v1.ViaLists";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.ViaLists";
+}
+impl ::buffa::Message for ViaLists {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.uris {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.uris {
+            ::buffa::types::put_string_field(1u32, v, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.uris.push(__elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.uris.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ViaLists {
+    const PROTO_FQN: &'static str = "marco.v1.ViaLists";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ViaLists {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __VIA_LISTS_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.ViaLists",
+    to_json: ::buffa::type_registry::any_to_json::<ViaLists>,
+    from_json: ::buffa::type_registry::any_from_json::<ViaLists>,
+    is_wkt: false,
+};
+/// Lists on BlockPairs: both directions of every pair, from one relation.
+/// A side's lists are the subjects of its newest records in rel, up to the
+/// server's --via-max-records, as in a Via.
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PairVia {
+    /// Required: a relation whose subjects are lists (listblock).
+    ///
+    /// Field 1: `rel`
+    #[serde(
+        rename = "rel",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub rel: ::buffa::alloc::string::String,
+    /// Required: the list relation whose members count (listitem).
+    ///
+    /// Field 2: `members`
+    #[serde(
+        rename = "members",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub members: ::buffa::alloc::string::String,
+    /// Optional, a filter on which lists count, as in a Via.
+    ///
+    /// Field 3: `kind`
+    #[serde(
+        rename = "kind",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub kind: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for PairVia {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("PairVia")
+            .field("rel", &self.rel)
+            .field("members", &self.members)
+            .field("kind", &self.kind)
+            .finish()
+    }
+}
+impl PairVia {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.PairVia";
+}
+::buffa::impl_default_instance!(PairVia);
+impl ::buffa::MessageName for PairVia {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "PairVia";
+    const FULL_NAME: &'static str = "marco.v1.PairVia";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.PairVia";
+}
+impl ::buffa::Message for PairVia {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.rel.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.rel) as u64;
+        }
+        if !self.members.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.members) as u64;
+        }
+        if !self.kind.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.kind) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.rel.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.rel, buf);
+        }
+        if !self.members.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.members, buf);
+        }
+        if !self.kind.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.kind, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.rel, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.members, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.kind, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.rel.clear();
+        self.members.clear();
+        self.kind.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for PairVia {
+    const PROTO_FQN: &'static str = "marco.v1.PairVia";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for PairVia {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __PAIR_VIA_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.PairVia",
+    to_json: ::buffa::type_registry::any_to_json::<PairVia>,
+    from_json: ::buffa::type_registry::any_from_json::<PairVia>,
+    is_wkt: false,
+};
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -599,6 +1319,9 @@ pub struct RelationshipsRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub others: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Relationships (or relations) by name. Empty: the configured
+    /// relationships that are in the default set.
+    ///
     /// Field 3: `rels`
     #[serde(
         rename = "rels",
@@ -606,6 +1329,15 @@ pub struct RelationshipsRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub rels: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// At most 10. Each other gets one answer per via, in order.
+    ///
+    /// Field 4: `via`
+    #[serde(
+        rename = "via",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub via: ::buffa::alloc::vec::Vec<Via>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -616,6 +1348,7 @@ impl ::core::fmt::Debug for RelationshipsRequest {
             .field("actor", &self.actor)
             .field("others", &self.others)
             .field("rels", &self.rels)
+            .field("via", &self.via)
             .finish()
     }
 }
@@ -642,7 +1375,7 @@ impl ::buffa::Message for RelationshipsRequest {
     /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
     /// points reject, never a silently wrapped size.
     #[allow(clippy::let_and_return)]
-    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
         #[allow(unused_imports)]
         use ::buffa::Enumeration as _;
         let mut size = 0u64;
@@ -655,12 +1388,20 @@ impl ::buffa::Message for RelationshipsRequest {
         for v in &self.rels {
             size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        for v in &self.via {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
     fn write_to(
         &self,
-        _cache: &mut ::buffa::SizeCache,
+        __cache: &mut ::buffa::SizeCache,
         buf: &mut impl ::buffa::EncodeSink,
     ) {
         #[allow(unused_imports)]
@@ -673,6 +1414,14 @@ impl ::buffa::Message for RelationshipsRequest {
         }
         for v in &self.rels {
             ::buffa::types::put_string_field(3u32, v, buf);
+        }
+        for v in &self.via {
+            ::buffa::types::put_len_delimited_header(
+                4u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -716,6 +1465,18 @@ impl ::buffa::Message for RelationshipsRequest {
                 )?;
                 self.rels.push(__elem);
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.via.push(elem);
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -727,6 +1488,7 @@ impl ::buffa::Message for RelationshipsRequest {
         self.actor.clear();
         self.others.clear();
         self.rels.clear();
+        self.via.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -920,6 +1682,15 @@ pub struct Relationship {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub rels: ::buffa::alloc::vec::Vec<RelationshipEdge>,
+    /// One per request via, in the request's order.
+    ///
+    /// Field 3: `via`
+    #[serde(
+        rename = "via",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub via: ::buffa::alloc::vec::Vec<ViaAnswer>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -929,6 +1700,7 @@ impl ::core::fmt::Debug for Relationship {
         f.debug_struct("Relationship")
             .field("other", &self.other)
             .field("rels", &self.rels)
+            .field("via", &self.via)
             .finish()
     }
 }
@@ -970,6 +1742,14 @@ impl ::buffa::Message for Relationship {
                 += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
                     + inner_size as u64;
         }
+        for v in &self.via {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -986,6 +1766,14 @@ impl ::buffa::Message for Relationship {
         for v in &self.rels {
             ::buffa::types::put_len_delimited_header(
                 2u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        for v in &self.via {
+            ::buffa::types::put_len_delimited_header(
+                3u32,
                 u64::from(__cache.consume_next()),
                 buf,
             );
@@ -1023,6 +1811,18 @@ impl ::buffa::Message for Relationship {
                 ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
                 self.rels.push(elem);
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.via.push(elem);
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1033,6 +1833,7 @@ impl ::buffa::Message for Relationship {
     fn clear(&mut self) {
         self.other.clear();
         self.rels.clear();
+        self.via.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1065,10 +1866,167 @@ pub const __RELATIONSHIP_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buff
     from_json: ::buffa::type_registry::any_from_json::<Relationship>,
     is_wkt: false,
 };
+/// A via's answer for one other.
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ViaAnswer {
+    /// A matching list's AT URI, or empty.
+    ///
+    /// Field 1: `list`
+    #[serde(
+        rename = "list",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub list: ::buffa::alloc::string::String,
+    /// The list is empty, but the read of the subscriber's lists stopped short
+    /// (past the server's --via-max-records, or past the deletes since the last
+    /// checkpoint that a read passes), so a list it didn't reach may still match.
+    ///
+    /// Field 2: `truncated`
+    #[serde(
+        rename = "truncated",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub truncated: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ViaAnswer {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ViaAnswer")
+            .field("list", &self.list)
+            .field("truncated", &self.truncated)
+            .finish()
+    }
+}
+impl ViaAnswer {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.ViaAnswer";
+}
+::buffa::impl_default_instance!(ViaAnswer);
+impl ::buffa::MessageName for ViaAnswer {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "ViaAnswer";
+    const FULL_NAME: &'static str = "marco.v1.ViaAnswer";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.ViaAnswer";
+}
+impl ::buffa::Message for ViaAnswer {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.list.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.list) as u64;
+        }
+        if self.truncated {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.list.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.list, buf);
+        }
+        if self.truncated {
+            ::buffa::types::put_bool_field(2u32, self.truncated, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.list, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.truncated = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.list.clear();
+        self.truncated = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ViaAnswer {
+    const PROTO_FQN: &'static str = "marco.v1.ViaAnswer";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ViaAnswer {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __VIA_ANSWER_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.ViaAnswer",
+    to_json: ::buffa::type_registry::any_to_json::<ViaAnswer>,
+    from_json: ::buffa::type_registry::any_from_json::<ViaAnswer>,
+    is_wkt: false,
+};
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RelationshipEdge {
+    /// The relationship's name.
+    ///
     /// Field 1: `rel`
     #[serde(
         rename = "rel",
@@ -1076,7 +2034,9 @@ pub struct RelationshipEdge {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub rel: ::buffa::alloc::string::String,
-    /// The actor's record naming the other, newest if several.
+    /// The actor's record naming the other, newest if several. For a
+    /// relationship by list: a list the actor subscribes to that holds the
+    /// other, as a Via's answer.
     ///
     /// Field 2: `out_uri`
     #[serde(
@@ -1086,7 +2046,8 @@ pub struct RelationshipEdge {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub out_uri: ::buffa::alloc::string::String,
-    /// The other's record naming the actor.
+    /// The other's record naming the actor, or a list the other subscribes to
+    /// that holds the actor. Always empty for a private relationship.
     ///
     /// Field 3: `in_uri`
     #[serde(
@@ -1096,6 +2057,27 @@ pub struct RelationshipEdge {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub in_uri: ::buffa::alloc::string::String,
+    /// A relationship by list: out_uri is empty, but the read of the actor's
+    /// lists stopped short, as in a ViaAnswer's truncated.
+    ///
+    /// Field 4: `out_truncated`
+    #[serde(
+        rename = "outTruncated",
+        alias = "out_truncated",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub out_truncated: bool,
+    /// The same for in_uri and the other's lists.
+    ///
+    /// Field 5: `in_truncated`
+    #[serde(
+        rename = "inTruncated",
+        alias = "in_truncated",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub in_truncated: bool,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1106,6 +2088,8 @@ impl ::core::fmt::Debug for RelationshipEdge {
             .field("rel", &self.rel)
             .field("out_uri", &self.out_uri)
             .field("in_uri", &self.in_uri)
+            .field("out_truncated", &self.out_truncated)
+            .field("in_truncated", &self.in_truncated)
             .finish()
     }
 }
@@ -1145,6 +2129,12 @@ impl ::buffa::Message for RelationshipEdge {
         if !self.in_uri.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.in_uri) as u64;
         }
+        if self.out_truncated {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.in_truncated {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1163,6 +2153,12 @@ impl ::buffa::Message for RelationshipEdge {
         }
         if !self.in_uri.is_empty() {
             ::buffa::types::put_string_field(3u32, &self.in_uri, buf);
+        }
+        if self.out_truncated {
+            ::buffa::types::put_bool_field(4u32, self.out_truncated, buf);
+        }
+        if self.in_truncated {
+            ::buffa::types::put_bool_field(5u32, self.in_truncated, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1198,6 +2194,20 @@ impl ::buffa::Message for RelationshipEdge {
                 )?;
                 ::buffa::types::merge_string(&mut self.in_uri, buf)?;
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.out_truncated = ::buffa::types::decode_bool(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.in_truncated = ::buffa::types::decode_bool(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1209,6 +2219,8 @@ impl ::buffa::Message for RelationshipEdge {
         self.rel.clear();
         self.out_uri.clear();
         self.in_uri.clear();
+        self.out_truncated = false;
+        self.in_truncated = false;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1400,8 +2412,9 @@ pub struct BlockPairsRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub pairs: ::buffa::alloc::vec::Vec<BlockPair>,
-    /// The relations that count as a block: a record of any of them naming the
-    /// other side. Empty is "block".
+    /// The relationships (or relations) that count as a block: a record of a
+    /// direct one naming the other side, or a list of one by list holding it.
+    /// Empty: the configured relationships that block.
     ///
     /// Field 2: `rels`
     #[serde(
@@ -1410,6 +2423,24 @@ pub struct BlockPairsRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub rels: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Also blocks by list, both ways: a list a subscribes to that holds b,
+    /// and the reverse.
+    ///
+    /// Field 3: `via`
+    #[serde(
+        rename = "via",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
+    )]
+    pub via: ::buffa::MessageField<PairVia, ::buffa::Inline<PairVia>>,
+    /// Also the URIs of the records behind a_blocks_b and b_blocks_a.
+    ///
+    /// Field 4: `uris`
+    #[serde(
+        rename = "uris",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub uris: bool,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1419,6 +2450,8 @@ impl ::core::fmt::Debug for BlockPairsRequest {
         f.debug_struct("BlockPairsRequest")
             .field("pairs", &self.pairs)
             .field("rels", &self.rels)
+            .field("via", &self.via)
+            .field("uris", &self.uris)
             .finish()
     }
 }
@@ -1460,6 +2493,17 @@ impl ::buffa::Message for BlockPairsRequest {
         for v in &self.rels {
             size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        if self.via.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.via.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.uris {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1480,6 +2524,17 @@ impl ::buffa::Message for BlockPairsRequest {
         }
         for v in &self.rels {
             ::buffa::types::put_string_field(2u32, v, buf);
+        }
+        if self.via.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                3u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.via.write_to(__cache, buf);
+        }
+        if self.uris {
+            ::buffa::types::put_bool_field(4u32, self.uris, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1517,6 +2572,24 @@ impl ::buffa::Message for BlockPairsRequest {
                 )?;
                 self.rels.push(__elem);
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::Message::merge_length_delimited(
+                    self.via.get_or_insert_default(),
+                    buf,
+                    ctx,
+                )?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.uris = ::buffa::types::decode_bool(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1527,6 +2600,8 @@ impl ::buffa::Message for BlockPairsRequest {
     fn clear(&mut self) {
         self.pairs.clear();
         self.rels.clear();
+        self.via = ::buffa::MessageField::none();
+        self.uris = false;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1583,7 +2658,8 @@ pub struct BlockPairsResponse {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub b_blocks_a: ::buffa::alloc::vec::Vec<bool>,
-    /// Either way: the two can't interact.
+    /// Either way: the two can't interact. A list of a relationship by list,
+    /// or of via, counts too.
     ///
     /// Field 3: `blocked`
     #[serde(
@@ -1592,6 +2668,65 @@ pub struct BlockPairsResponse {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub blocked: ::buffa::alloc::vec::Vec<bool>,
+    /// Only with uris, one each per pair: a's record naming b and b's naming a,
+    /// the newest in any of rels, or empty.
+    ///
+    /// Field 4: `a_blocks_b_uri`
+    #[serde(
+        rename = "aBlocksBUri",
+        alias = "a_blocks_b_uri",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub a_blocks_b_uri: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 5: `b_blocks_a_uri`
+    #[serde(
+        rename = "bBlocksAUri",
+        alias = "b_blocks_a_uri",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub b_blocks_a_uri: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Only with via or a relationship by list among rels, one each per pair:
+    /// a list a subscribes to that holds b, and one b subscribes to that holds
+    /// a, or empty: the first relationship's to match, in rels' order, then via's.
+    ///
+    /// Field 6: `a_blocks_b_list`
+    #[serde(
+        rename = "aBlocksBList",
+        alias = "a_blocks_b_list",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub a_blocks_b_list: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 7: `b_blocks_a_list`
+    #[serde(
+        rename = "bBlocksAList",
+        alias = "b_blocks_a_list",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub b_blocks_a_list: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// With those lists, one each per pair: a_blocks_b_list (b_blocks_a_list) is
+    /// empty, but the read of a's (b's) lists stopped short, as in
+    /// a ViaAnswer's truncated, so a list it didn't reach may still hold the other.
+    ///
+    /// Field 8: `a_blocks_b_truncated`
+    #[serde(
+        rename = "aBlocksBTruncated",
+        alias = "a_blocks_b_truncated",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub a_blocks_b_truncated: ::buffa::alloc::vec::Vec<bool>,
+    /// Field 9: `b_blocks_a_truncated`
+    #[serde(
+        rename = "bBlocksATruncated",
+        alias = "b_blocks_a_truncated",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub b_blocks_a_truncated: ::buffa::alloc::vec::Vec<bool>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1602,6 +2737,12 @@ impl ::core::fmt::Debug for BlockPairsResponse {
             .field("a_blocks_b", &self.a_blocks_b)
             .field("b_blocks_a", &self.b_blocks_a)
             .field("blocked", &self.blocked)
+            .field("a_blocks_b_uri", &self.a_blocks_b_uri)
+            .field("b_blocks_a_uri", &self.b_blocks_a_uri)
+            .field("a_blocks_b_list", &self.a_blocks_b_list)
+            .field("b_blocks_a_list", &self.b_blocks_a_list)
+            .field("a_blocks_b_truncated", &self.a_blocks_b_truncated)
+            .field("b_blocks_a_truncated", &self.b_blocks_a_truncated)
             .finish()
     }
 }
@@ -1647,6 +2788,28 @@ impl ::buffa::Message for BlockPairsResponse {
                 * ::buffa::types::BOOL_ENCODED_LEN as u64;
             size += 1u64 + ::buffa::encoding::varint_len(payload) as u64 + payload;
         }
+        for v in &self.a_blocks_b_uri {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        for v in &self.b_blocks_a_uri {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        for v in &self.a_blocks_b_list {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        for v in &self.b_blocks_a_list {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        if !self.a_blocks_b_truncated.is_empty() {
+            let payload: u64 = self.a_blocks_b_truncated.len() as u64
+                * ::buffa::types::BOOL_ENCODED_LEN as u64;
+            size += 1u64 + ::buffa::encoding::varint_len(payload) as u64 + payload;
+        }
+        if !self.b_blocks_a_truncated.is_empty() {
+            let payload: u64 = self.b_blocks_a_truncated.len() as u64
+                * ::buffa::types::BOOL_ENCODED_LEN as u64;
+            size += 1u64 + ::buffa::encoding::varint_len(payload) as u64 + payload;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1678,6 +2841,34 @@ impl ::buffa::Message for BlockPairsResponse {
                 * ::buffa::types::BOOL_ENCODED_LEN as u64;
             ::buffa::types::put_len_delimited_header(3u32, payload, buf);
             for &v in &self.blocked {
+                ::buffa::types::encode_bool(v, buf);
+            }
+        }
+        for v in &self.a_blocks_b_uri {
+            ::buffa::types::put_string_field(4u32, v, buf);
+        }
+        for v in &self.b_blocks_a_uri {
+            ::buffa::types::put_string_field(5u32, v, buf);
+        }
+        for v in &self.a_blocks_b_list {
+            ::buffa::types::put_string_field(6u32, v, buf);
+        }
+        for v in &self.b_blocks_a_list {
+            ::buffa::types::put_string_field(7u32, v, buf);
+        }
+        if !self.a_blocks_b_truncated.is_empty() {
+            let payload: u64 = self.a_blocks_b_truncated.len() as u64
+                * ::buffa::types::BOOL_ENCODED_LEN as u64;
+            ::buffa::types::put_len_delimited_header(8u32, payload, buf);
+            for &v in &self.a_blocks_b_truncated {
+                ::buffa::types::encode_bool(v, buf);
+            }
+        }
+        if !self.b_blocks_a_truncated.is_empty() {
+            let payload: u64 = self.b_blocks_a_truncated.len() as u64
+                * ::buffa::types::BOOL_ENCODED_LEN as u64;
+            ::buffa::types::put_len_delimited_header(9u32, payload, buf);
+            for &v in &self.b_blocks_a_truncated {
                 ::buffa::types::encode_bool(v, buf);
             }
         }
@@ -1814,6 +3005,130 @@ impl ::buffa::Message for BlockPairsResponse {
                     );
                 }
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.a_blocks_b_uri.push(__elem);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.b_blocks_a_uri.push(__elem);
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.a_blocks_b_list.push(__elem);
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.b_blocks_a_list.push(__elem);
+            }
+            8u32 => {
+                if tag.wire_type() == ::buffa::encoding::WireType::LengthDelimited {
+                    let len = ::buffa::encoding::decode_varint(buf)?;
+                    let len = usize::try_from(len)
+                        .map_err(|_| ::buffa::DecodeError::MessageTooLarge)?;
+                    if buf.remaining() < len {
+                        return ::core::result::Result::Err(
+                            ::buffa::DecodeError::UnexpectedEof,
+                        );
+                    }
+                    if buf.chunk().len() >= len {
+                        ::buffa::types::extend_packed_bool(
+                            &buf.chunk()[..len],
+                            &mut self.a_blocks_b_truncated,
+                            len,
+                        )?;
+                        buf.advance(len);
+                    } else {
+                        self.a_blocks_b_truncated.reserve(len);
+                        let mut limited = buf.take(len);
+                        while limited.has_remaining() {
+                            self.a_blocks_b_truncated
+                                .push(::buffa::types::decode_bool_packed(&mut limited)?);
+                        }
+                        let leftover = limited.remaining();
+                        if leftover > 0 {
+                            limited.advance(leftover);
+                        }
+                    }
+                } else if tag.wire_type() == ::buffa::encoding::WireType::Varint {
+                    self.a_blocks_b_truncated.push(::buffa::types::decode_bool(buf)?);
+                } else {
+                    return ::core::result::Result::Err(
+                        ::buffa::encoding::wire_type_mismatch(
+                            tag,
+                            ::buffa::encoding::WireType::LengthDelimited,
+                        ),
+                    );
+                }
+            }
+            9u32 => {
+                if tag.wire_type() == ::buffa::encoding::WireType::LengthDelimited {
+                    let len = ::buffa::encoding::decode_varint(buf)?;
+                    let len = usize::try_from(len)
+                        .map_err(|_| ::buffa::DecodeError::MessageTooLarge)?;
+                    if buf.remaining() < len {
+                        return ::core::result::Result::Err(
+                            ::buffa::DecodeError::UnexpectedEof,
+                        );
+                    }
+                    if buf.chunk().len() >= len {
+                        ::buffa::types::extend_packed_bool(
+                            &buf.chunk()[..len],
+                            &mut self.b_blocks_a_truncated,
+                            len,
+                        )?;
+                        buf.advance(len);
+                    } else {
+                        self.b_blocks_a_truncated.reserve(len);
+                        let mut limited = buf.take(len);
+                        while limited.has_remaining() {
+                            self.b_blocks_a_truncated
+                                .push(::buffa::types::decode_bool_packed(&mut limited)?);
+                        }
+                        let leftover = limited.remaining();
+                        if leftover > 0 {
+                            limited.advance(leftover);
+                        }
+                    }
+                } else if tag.wire_type() == ::buffa::encoding::WireType::Varint {
+                    self.b_blocks_a_truncated.push(::buffa::types::decode_bool(buf)?);
+                } else {
+                    return ::core::result::Result::Err(
+                        ::buffa::encoding::wire_type_mismatch(
+                            tag,
+                            ::buffa::encoding::WireType::LengthDelimited,
+                        ),
+                    );
+                }
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1825,6 +3140,12 @@ impl ::buffa::Message for BlockPairsResponse {
         self.a_blocks_b.clear();
         self.b_blocks_a.clear();
         self.blocked.clear();
+        self.a_blocks_b_uri.clear();
+        self.b_blocks_a_uri.clear();
+        self.a_blocks_b_list.clear();
+        self.b_blocks_a_list.clear();
+        self.a_blocks_b_truncated.clear();
+        self.b_blocks_a_truncated.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -4166,6 +5487,17 @@ pub struct FilterDrop {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
     )]
     pub member_of: ::buffa::MessageField<ListSide, ::buffa::Inline<ListSide>>,
+    /// Set instead of rel and dir: drops the actors this via answers for the
+    /// viewer, as Relationships' via with the viewer as its actor. DIR_OUT
+    /// drops those on the viewer's lists, DIR_IN those whose lists hold the
+    /// viewer. At most 10 a request.
+    ///
+    /// Field 4: `via`
+    #[serde(
+        rename = "via",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
+    )]
+    pub via: ::buffa::MessageField<Via, ::buffa::Inline<Via>>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -4176,6 +5508,7 @@ impl ::core::fmt::Debug for FilterDrop {
             .field("rel", &self.rel)
             .field("dir", &self.dir)
             .field("member_of", &self.member_of)
+            .field("via", &self.via)
             .finish()
     }
 }
@@ -4223,6 +5556,14 @@ impl ::buffa::Message for FilterDrop {
                 += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
                     + inner_size as u64;
         }
+        if self.via.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.via.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -4249,6 +5590,14 @@ impl ::buffa::Message for FilterDrop {
                 buf,
             );
             self.member_of.write_to(__cache, buf);
+        }
+        if self.via.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                4u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.via.write_to(__cache, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -4288,6 +5637,17 @@ impl ::buffa::Message for FilterDrop {
                     ctx,
                 )?;
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::Message::merge_length_delimited(
+                    self.via.get_or_insert_default(),
+                    buf,
+                    ctx,
+                )?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -4299,6 +5659,7 @@ impl ::buffa::Message for FilterDrop {
         self.rel.clear();
         self.dir = ::buffa::EnumValue::from(0);
         self.member_of = ::buffa::MessageField::none();
+        self.via = ::buffa::MessageField::none();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -4542,6 +5903,18 @@ pub struct FilterResponse {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub dropped: ::buffa::alloc::vec::Vec<Dropped>,
+    /// Kept actors a via rule may have missed, in the request's order: its
+    /// answer was empty, but the read of the subscriber's lists stopped short,
+    /// as in a ViaAnswer's truncated.
+    ///
+    /// Field 3: `via_truncated`
+    #[serde(
+        rename = "viaTruncated",
+        alias = "via_truncated",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub via_truncated: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -4551,6 +5924,7 @@ impl ::core::fmt::Debug for FilterResponse {
         f.debug_struct("FilterResponse")
             .field("actors", &self.actors)
             .field("dropped", &self.dropped)
+            .field("via_truncated", &self.via_truncated)
             .finish()
     }
 }
@@ -4592,6 +5966,9 @@ impl ::buffa::Message for FilterResponse {
                 += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
                     + inner_size as u64;
         }
+        for v in &self.via_truncated {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -4612,6 +5989,9 @@ impl ::buffa::Message for FilterResponse {
                 buf,
             );
             v.write_to(__cache, buf);
+        }
+        for v in &self.via_truncated {
+            ::buffa::types::put_string_field(3u32, v, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -4649,6 +6029,17 @@ impl ::buffa::Message for FilterResponse {
                 ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
                 self.dropped.push(elem);
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.via_truncated.push(__elem);
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -4659,6 +6050,7 @@ impl ::buffa::Message for FilterResponse {
     fn clear(&mut self) {
         self.actors.clear();
         self.dropped.clear();
+        self.via_truncated.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -4702,7 +6094,8 @@ pub struct Dropped {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub actor: ::buffa::alloc::string::String,
-    /// The first rule that dropped it, or "status" for an actor taken down or deleted.
+    /// The first rule that dropped it, or "status" for an actor taken down or
+    /// deleted. A via rule is its rel, or for lists its members.
     ///
     /// Field 2: `rel`
     #[serde(
@@ -4718,6 +6111,15 @@ pub struct Dropped {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
     )]
     pub dir: ::buffa::EnumValue<Dir>,
+    /// A via rule's: the list that matched.
+    ///
+    /// Field 4: `list`
+    #[serde(
+        rename = "list",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub list: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -4728,6 +6130,7 @@ impl ::core::fmt::Debug for Dropped {
             .field("actor", &self.actor)
             .field("rel", &self.rel)
             .field("dir", &self.dir)
+            .field("list", &self.list)
             .finish()
     }
 }
@@ -4770,6 +6173,9 @@ impl ::buffa::Message for Dropped {
                 size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
             }
         }
+        if !self.list.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.list) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -4791,6 +6197,9 @@ impl ::buffa::Message for Dropped {
             if val != 0 {
                 ::buffa::types::put_int32_field(3u32, val, buf);
             }
+        }
+        if !self.list.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.list, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -4826,6 +6235,13 @@ impl ::buffa::Message for Dropped {
                 )?;
                 self.dir = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.list, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -4837,6 +6253,7 @@ impl ::buffa::Message for Dropped {
         self.actor.clear();
         self.rel.clear();
         self.dir = ::buffa::EnumValue::from(0);
+        self.list.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -4867,6 +6284,772 @@ pub const __DROPPED_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::ty
     type_url: "type.googleapis.com/marco.v1.Dropped",
     to_json: ::buffa::type_registry::any_to_json::<Dropped>,
     from_json: ::buffa::type_registry::any_from_json::<Dropped>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct EdgesAmongRequest {
+    /// DIDs; a repeat counts once. At most 10000 (the server's
+    /// --edges-among-max-actors).
+    ///
+    /// Field 1: `actors`
+    #[serde(
+        rename = "actors",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub actors: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Empty is every relation between actors (follow and block by default).
+    /// A list relation, or one whose subjects are records, is refused.
+    ///
+    /// Field 2: `rels`
+    #[serde(
+        rename = "rels",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub rels: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// The most edges returned, default 10000, at most 50000. Counts are
+    /// exact past it.
+    ///
+    /// Field 3: `limit`
+    #[serde(
+        rename = "limit",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub limit: u32,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for EdgesAmongRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("EdgesAmongRequest")
+            .field("actors", &self.actors)
+            .field("rels", &self.rels)
+            .field("limit", &self.limit)
+            .finish()
+    }
+}
+impl EdgesAmongRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.EdgesAmongRequest";
+}
+::buffa::impl_default_instance!(EdgesAmongRequest);
+impl ::buffa::MessageName for EdgesAmongRequest {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "EdgesAmongRequest";
+    const FULL_NAME: &'static str = "marco.v1.EdgesAmongRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.EdgesAmongRequest";
+}
+impl ::buffa::Message for EdgesAmongRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.actors {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        for v in &self.rels {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        if self.limit != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.limit) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.actors {
+            ::buffa::types::put_string_field(1u32, v, buf);
+        }
+        for v in &self.rels {
+            ::buffa::types::put_string_field(2u32, v, buf);
+        }
+        if self.limit != 0u32 {
+            ::buffa::types::put_uint32_field(3u32, self.limit, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.actors.push(__elem);
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.rels.push(__elem);
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.limit = ::buffa::types::decode_uint32(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.actors.clear();
+        self.rels.clear();
+        self.limit = 0u32;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for EdgesAmongRequest {
+    const PROTO_FQN: &'static str = "marco.v1.EdgesAmongRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for EdgesAmongRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __EDGES_AMONG_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.EdgesAmongRequest",
+    to_json: ::buffa::type_registry::any_to_json::<EdgesAmongRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<EdgesAmongRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct EdgesAmongResponse {
+    /// By relation in the order asked, then by actor and subject in id order.
+    /// One per (actor, subject) pair, with its newest record.
+    ///
+    /// Field 1: `edges`
+    #[serde(
+        rename = "edges",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub edges: ::buffa::alloc::vec::Vec<AmongEdge>,
+    /// One per relation, in the order asked.
+    ///
+    /// Field 2: `counts`
+    #[serde(
+        rename = "counts",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub counts: ::buffa::alloc::vec::Vec<AmongCount>,
+    /// The actors marco has no record of, in the request's order.
+    ///
+    /// Field 3: `unknown`
+    #[serde(
+        rename = "unknown",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub unknown: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// There were more edges than limit: counts has them all.
+    ///
+    /// Field 4: `truncated`
+    #[serde(
+        rename = "truncated",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub truncated: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for EdgesAmongResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("EdgesAmongResponse")
+            .field("edges", &self.edges)
+            .field("counts", &self.counts)
+            .field("unknown", &self.unknown)
+            .field("truncated", &self.truncated)
+            .finish()
+    }
+}
+impl EdgesAmongResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.EdgesAmongResponse";
+}
+::buffa::impl_default_instance!(EdgesAmongResponse);
+impl ::buffa::MessageName for EdgesAmongResponse {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "EdgesAmongResponse";
+    const FULL_NAME: &'static str = "marco.v1.EdgesAmongResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.EdgesAmongResponse";
+}
+impl ::buffa::Message for EdgesAmongResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.edges {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        for v in &self.counts {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        for v in &self.unknown {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        if self.truncated {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.edges {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        for v in &self.counts {
+            ::buffa::types::put_len_delimited_header(
+                2u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        for v in &self.unknown {
+            ::buffa::types::put_string_field(3u32, v, buf);
+        }
+        if self.truncated {
+            ::buffa::types::put_bool_field(4u32, self.truncated, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.edges.push(elem);
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.counts.push(elem);
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.unknown.push(__elem);
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.truncated = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.edges.clear();
+        self.counts.clear();
+        self.unknown.clear();
+        self.truncated = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for EdgesAmongResponse {
+    const PROTO_FQN: &'static str = "marco.v1.EdgesAmongResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for EdgesAmongResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __EDGES_AMONG_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.EdgesAmongResponse",
+    to_json: ::buffa::type_registry::any_to_json::<EdgesAmongResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<EdgesAmongResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AmongEdge {
+    /// Field 1: `from`
+    #[serde(
+        rename = "from",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub from: ::buffa::alloc::string::String,
+    /// Field 2: `rel`
+    #[serde(
+        rename = "rel",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub rel: ::buffa::alloc::string::String,
+    /// Field 3: `to`
+    #[serde(
+        rename = "to",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub to: ::buffa::alloc::string::String,
+    /// The newest record of `from` naming `to`.
+    ///
+    /// Field 4: `uri`
+    #[serde(
+        rename = "uri",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub uri: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AmongEdge {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AmongEdge")
+            .field("from", &self.from)
+            .field("rel", &self.rel)
+            .field("to", &self.to)
+            .field("uri", &self.uri)
+            .finish()
+    }
+}
+impl AmongEdge {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.AmongEdge";
+}
+::buffa::impl_default_instance!(AmongEdge);
+impl ::buffa::MessageName for AmongEdge {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "AmongEdge";
+    const FULL_NAME: &'static str = "marco.v1.AmongEdge";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.AmongEdge";
+}
+impl ::buffa::Message for AmongEdge {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.from.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.from) as u64;
+        }
+        if !self.rel.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.rel) as u64;
+        }
+        if !self.to.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.to) as u64;
+        }
+        if !self.uri.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.uri) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.from.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.from, buf);
+        }
+        if !self.rel.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.rel, buf);
+        }
+        if !self.to.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.to, buf);
+        }
+        if !self.uri.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.uri, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.from, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.rel, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.to, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.uri, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.from.clear();
+        self.rel.clear();
+        self.to.clear();
+        self.uri.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AmongEdge {
+    const PROTO_FQN: &'static str = "marco.v1.AmongEdge";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AmongEdge {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __AMONG_EDGE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.AmongEdge",
+    to_json: ::buffa::type_registry::any_to_json::<AmongEdge>,
+    from_json: ::buffa::type_registry::any_from_json::<AmongEdge>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AmongCount {
+    /// Field 1: `rel`
+    #[serde(
+        rename = "rel",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub rel: ::buffa::alloc::string::String,
+    /// (actor, subject) pairs among the actors.
+    ///
+    /// Field 2: `edges`
+    #[serde(
+        rename = "edges",
+        with = "::buffa::json_helpers::uint64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
+    )]
+    pub edges: u64,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AmongCount {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AmongCount")
+            .field("rel", &self.rel)
+            .field("edges", &self.edges)
+            .finish()
+    }
+}
+impl AmongCount {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.AmongCount";
+}
+::buffa::impl_default_instance!(AmongCount);
+impl ::buffa::MessageName for AmongCount {
+    const PACKAGE: &'static str = "marco.v1";
+    const NAME: &'static str = "AmongCount";
+    const FULL_NAME: &'static str = "marco.v1.AmongCount";
+    const TYPE_URL: &'static str = "type.googleapis.com/marco.v1.AmongCount";
+}
+impl ::buffa::Message for AmongCount {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.rel.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.rel) as u64;
+        }
+        if self.edges != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.edges) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.rel.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.rel, buf);
+        }
+        if self.edges != 0u64 {
+            ::buffa::types::put_uint64_field(2u32, self.edges, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.rel, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.edges = ::buffa::types::decode_uint64(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.rel.clear();
+        self.edges = 0u64;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AmongCount {
+    const PROTO_FQN: &'static str = "marco.v1.AmongCount";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AmongCount {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __AMONG_COUNT_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/marco.v1.AmongCount",
+    to_json: ::buffa::type_registry::any_to_json::<AmongCount>,
+    from_json: ::buffa::type_registry::any_from_json::<AmongCount>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

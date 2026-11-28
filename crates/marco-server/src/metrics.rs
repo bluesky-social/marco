@@ -84,6 +84,27 @@ pub static RPC_ERRORS: LazyLock<IntCounterVec> = LazyLock::new(|| {
     .unwrap()
 });
 
+pub static VIA_TRUNCATED: LazyLock<IntCounterVec> = LazyLock::new(|| {
+    register_int_counter_vec!(
+        "marco_via_truncated_total",
+        "Via reads of a subscriber's lists that stopped short, by method and reason: cap, the subscriber has more \
+         records than --via-max-records; deletes, the read passed as many records deleted since the last checkpoint \
+         as it may",
+        &["rpc", "reason"]
+    )
+    .unwrap()
+});
+
+/// Counts a request's via reads its caps cut.
+pub fn via_truncated(rpc: &str, c: marco_core::ViaCuts) {
+    if c.cap > 0 {
+        VIA_TRUNCATED.with_label_values(&[rpc, "cap"]).inc_by(c.cap);
+    }
+    if c.deletes > 0 {
+        VIA_TRUNCATED.with_label_values(&[rpc, "deletes"]).inc_by(c.deletes);
+    }
+}
+
 pub static BUILD: LazyLock<IntGaugeVec> = LazyLock::new(|| {
     register_int_gauge_vec!("marco_build_info", "1, labelled with the version and commit", &["version", "commit"])
         .unwrap()
@@ -192,6 +213,12 @@ pub fn init(version: &str, commit: &str) {
     LazyLock::force(&POOL_WAIT);
     LazyLock::force(&BUSY);
     LazyLock::force(&RPC_ERRORS);
+    // every series at 0 from the start, so a rate over it never misses its first cut
+    for rpc in ["Graph/Relationships", "Graph/BlockPairs", "Graph/Filter"] {
+        for reason in ["cap", "deletes"] {
+            VIA_TRUNCATED.with_label_values(&[rpc, reason]);
+        }
+    }
     LazyLock::force(&READY);
     LazyLock::force(&crate::peer::REFUSED);
     LazyLock::force(&READS_BEFORE_READY);
@@ -353,8 +380,8 @@ const STORE_FAMILIES: [(&str, &str, &[&str]); 15] = [
     ("marco_store_bytes", "Where the store's budget is, by part (bytes)", &["part"]),
     (
         "marco_store_lookups_total",
-        "Page lookups by structure, hit or miss, and the queue a hit was in",
-        &["structure", "result", "queue"],
+        "Page lookups by structure, hit or miss, the queue a hit was in, and who read (request, write, job)",
+        &["structure", "result", "queue", "source"],
     ),
     ("marco_store_io_seconds", "Device read latency per read call, by lane (request, background)", &["queue"]),
     ("marco_store_io_bytes_total", "Bytes read from the device, by lane", &["queue"]),
@@ -475,7 +502,7 @@ impl prometheus::core::Collector for StoreMetrics {
     }
 
     fn collect(&self) -> Vec<prometheus::proto::MetricFamily> {
-        use marco_core::read::{Found, Structure};
+        use marco_core::read::{Found, Source, Structure};
         use prometheus::proto::MetricType::{COUNTER, GAUGE, HISTOGRAM};
         let Some(app) = WATCHED.lock().unwrap().upgrade() else { return Vec::new() };
         let e = &app.engine;
@@ -489,19 +516,21 @@ impl prometheus::core::Collector for StoreMetrics {
         out.push(f);
 
         let mut f = family(1, COUNTER);
-        for s in Structure::ALL {
-            for h in Found::ALL {
-                let (result, queue) = match h {
-                    Found::Small => ("hit", "small"),
-                    Found::Main => ("hit", "main"),
-                    Found::Other => ("hit", "none"),
-                    Found::Miss => ("miss", "none"),
-                };
-                counter(
-                    &mut f,
-                    &[("structure", s.name()), ("result", result), ("queue", queue)],
-                    st.lookups[s as usize][h as usize],
-                );
+        for src in Source::ALL {
+            for s in Structure::ALL {
+                for h in Found::ALL {
+                    let (result, queue) = match h {
+                        Found::Small => ("hit", "small"),
+                        Found::Main => ("hit", "main"),
+                        Found::Other => ("hit", "none"),
+                        Found::Miss => ("miss", "none"),
+                    };
+                    counter(
+                        &mut f,
+                        &[("structure", s.name()), ("result", result), ("queue", queue), ("source", src.name())],
+                        st.lookups[src as usize][s as usize][h as usize],
+                    );
+                }
             }
         }
         out.push(f);

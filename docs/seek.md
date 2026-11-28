@@ -38,7 +38,7 @@ block. The design and its measurements are in [the design doc](seek.html).
 | Part | What it does | State |
 |---|---|---|
 | `seek builder` | Holds every actor's handle claim, display name and status. It follows Jetstream into them, verifies handles, and every 15 minutes builds the artifact and serves it at `/artifact/latest` (uploading it to a bucket when one is configured). On each new marco checkpoint it mirrors the checkpoint (files it already has by name and size are skipped, and each fetched file is checked against its section checksums) and runs PageRank on the mirror. | Its volume: the names state, the artifacts, the mirror and the ranks |
-| `seek serve` (a pod) | Downloads the newest artifact, checks it, maps it, replays Jetstream from the artifact's cursor into a small live overlay, and answers queries. A newer artifact is swapped in without a pause. | None: a scratch directory for the mapped artifacts |
+| `seek serve` (a pod) | Downloads the newest artifact, checks it, maps it, replays Jetstream from the artifact's cursor into a small live overlay, and answers queries. A newer artifact is swapped in without a pause. At start it serves the artifact it kept, once that checks ([Starting](#starting)). | Its volume: the artifact it serves, kept for the next start (the overlay is rebuilt from Jetstream) |
 | marco | Gives a pod each viewer's follow count, follows and mutuals (once per viewer, then cached) and filters every logged-in page by blocks both ways. It exports its checkpoint to the builder's mirror. | Its own |
 
 The artifact is one file: named sections, each 64-byte aligned with its own xxh3, behind a
@@ -117,7 +117,7 @@ negated word (`-spam`) goes. Double quotes and a hashtag's `#`s are spaces, so `
 query with nothing else left finds no one. An apostrophe is not a quote.
 
 Blocks are marco's `block` records both ways. Moderation-list blocks (`listblock`) aren't covered:
-marco has no listblock relation, so the AppView still filters those at hydration.
+seek reads no listblock relation, so the AppView still filters those at hydration.
 
 ## Flags
 
@@ -127,12 +127,12 @@ Every flag has an env var. `seek serve`:
 |---|---|---|---|
 | `--listen` | `SEEK_LISTEN` | `0.0.0.0:7310` | The API: `bsky.Service`, `/healthz`, `/readyz` |
 | `--ops-listen` | `SEEK_OPS_LISTEN` | `127.0.0.1:7311` | `/metrics`, `/debug/pprof/{profile,heap}`, `/debug/tracing`. Bind it privately |
-| `--source` | `SEEK_SOURCE` | | The builder's `http(s)://…/artifact/latest`, `s3://bucket/prefix`, or a file or directory |
-| `--data` | `SEEK_DATA` | `/var/lib/seek` | Where the mapped artifacts live: two at a swap. Never the source's directory |
+| `--source` | `SEEK_SOURCE` | | The builder's `http(s)://…/artifact/latest`, `s3://bucket/prefix`, or a file or directory (a file is named as the builder names it, `<version>.seek`) |
+| `--data` | `SEEK_DATA` | `/var/lib/seek` | The artifact served, kept across restarts, and the next one at a swap: room for two. Never the source's directory |
 | `--poll-seconds` | `SEEK_POLL_SECONDS` | 30 | Between source polls |
 | `--marco` | `SEEK_MARCO` | | marco's API listener |
 | `--marco-connections` | `SEEK_MARCO_CONNECTIONS` | 4 | h2 connections to marco, calls spread round-robin over them |
-| `--marco-timeout-ms` | `SEEK_MARCO_TIMEOUT_MS` | 500 | Each marco call |
+| `--marco-timeout-ms` | `SEEK_MARCO_TIMEOUT_MS` | 500 | Each marco call, its retry included. A call that fails in transit (a connection refused or reset, a GOAWAY, a stream reset) or with `unavailable` (a 503 on the way, or a marco that can't serve it now) is tried once more on a fresh connection. They're all reads, so a second try is safe |
 | `--viewer-deadline-ms` | `SEEK_VIEWER_DEADLINE_MS` | 2000 | A viewer's follows and mutuals, every page. Past it the query answers without follows first; blocks are still filtered. 0 turns follows first off |
 | `--max-follows` | `SEEK_MAX_FOLLOWS` | 5000 | A viewer following more gets no follows first, though blocks are still filtered. One marco Counts call decides, and the cache keeps the verdict. Just past the 95th percentile of accounts that post mentions (Viewer builds, below) |
 | `--viewer-cache-mb` | `SEEK_VIEWER_CACHE_MB` | 1024 | The viewer cache's weighed size, about 13 KB a viewer. 1 GiB holds every account that posted a mention in two days, 783 MB of them |
@@ -142,15 +142,18 @@ Every flag has an env var. `seek serve`:
 | `--replay-window-hours` | `SEEK_REPLAY_WINDOW_HOURS` | 24 | Jetstream's replay window |
 | `--max-lag-seconds` | `SEEK_MAX_LAG_SECONDS` | 300 | Not ready while Jetstream is further behind, or silent this long |
 | `--follow-events` | `SEEK_FOLLOW_EVENTS` | true | Read follow records to drop a viewer's entry when they follow or unfollow |
-| `--jetstream` | `SEEK_JETSTREAM` | `wss://jetstream2.us-east.bsky.network` | |
+| `--jetstream` | `SEEK_JETSTREAM` | `wss://jetstream2.us-east.bsky.network` | Several comma-separated: a socket that goes quiet while behind, with nothing read past the cursor, redials the next one. Once every instance was stuck there, the cursor steps past (1 s, doubling) and the replay's gap is reported |
 | `--plc`, `--plc-rate` | `SEEK_PLC`, `SEEK_PLC_RATE` | `https://plc.directory`, 10/s | DID documents for handle verification |
 | `--verify-rate`, `--verify-workers` | `SEEK_VERIFY_RATE`, `SEEK_VERIFY_WORKERS` | 10/s, 8 | DNS TXT and HTTPS well-known lookups, to hosts the handles name |
 | `--no-verify` | `SEEK_NO_VERIFY` | off | A handle change leaves the actor with no handle until the next artifact |
 | `--s3-endpoint`, `--s3-region`, `--s3-credentials` | `SEEK_S3_*` | | For an `s3://` source: a JSON file `{"access_key_id", "secret_access_key"}` |
 | `--trace-ratio`, `--otlp` | `SEEK_TRACE_RATIO`, `SEEK_OTLP` | 0 | The share of queries traced, and the collector |
 | `--log-format` | `SEEK_LOG_FORMAT` | `json` | `json` or `text`; `SEEK_LOG` filters (`info`) |
+| `--shutdown-drain-secs` | `SEEK_SHUTDOWN_DRAIN_SECS` | 10 | On SIGTERM or Ctrl-C, how long `/readyz` answers 503 while the listeners keep serving ([Stopping](#stopping)). 0 stops at once |
+| `--shutdown-grace-secs` | `SEEK_SHUTDOWN_GRACE_SECS` | 10 | Then, once the listeners stop accepting, how long the requests in flight have to finish |
 
-`seek builder` also takes `--jetstream`, the verification flags, the S3 flags and the ops flags, and:
+`seek builder` also takes `--jetstream`, the verification flags, the S3 flags, the ops flags and the
+shutdown flags, and:
 
 | Flag | Env | Default | |
 |---|---|---|---|
@@ -169,13 +172,44 @@ Every flag has an env var. `seek serve`:
 | `--state-every` | `SEEK_STATE_EVERY` | 4 | Save the names state every this many cycles |
 | `--verify-per-cycle`, `--recheck-days` | `SEEK_VERIFY_PER_CYCLE`, `SEEK_RECHECK_DAYS` | 9000, 30 | Handles queued for verification a cycle, and how old a check gets before it's done again |
 
+## Starting
+
+A pod binds its listeners first, then serves the artifact its `--data` kept, if it has one:
+
+1. Downloads cut short (`*.part`) are deleted. So is every artifact when the directory was filled
+   from another `--source` (the file `source` there names the one it came from).
+2. The newest artifact left is checked as a download is: the header's and every section's xxh3, and
+   its meta must name the version in its file name. One that fails is deleted and the next newest
+   is tried; any older ones are deleted once one is served.
+3. It's mapped and Jetstream is replayed from its cursor, with the same rule as a download: a cursor
+   older than `--replay-window-hours`, or a replay that starts past it, and the pod refuses to serve
+   until a newer artifact comes.
+4. The poll starts with that version as its ETag, so the builder answers 304 until it has a newer
+   one, and a newer one swaps in as usual. The one it replaces is deleted once its last query ends.
+
+So a restart is ready once the check, the map and the Jetstream catch-up are done, without waiting
+for the builder. With nothing kept (the first start, or every kept artifact refused), the pod waits
+for the builder's artifact.
+
 ## Health
 
 `/healthz` answers while the process runs. A pod's `/readyz` is 200 once it serves, else 503 with
 the reason: no artifact yet; refusing to serve (the artifact's cursor is older than the replay
 window, or Jetstream's replay skipped events); replaying Jetstream from the artifact's cursor; or
 Jetstream more than `--max-lag-seconds` behind or silent. The builder's `/readyz` is 200 once it has
-published and its last cycle succeeded.
+published and its last cycle succeeded. Both answer 503 `shutting down` from SIGTERM on.
+
+## Stopping
+
+A pod and the builder stop as marco does ([Stopping](operations.md#stopping)). On SIGTERM or
+Ctrl-C, `/readyz` turns 503 while every listener keeps serving, queries included, for
+`--shutdown-drain-secs` (10 s), and each HTTP/1 answer says `Connection: close`. Then the listeners
+stop accepting, HTTP/2 connections (the AppView's) get a GOAWAY, and queries in flight get up to
+`--shutdown-grace-secs` (10 s). The process exits without waiting for a build or a state save in
+progress: each lands whole by rename or not at all, and the builder starts again from its last saved
+state. A pod keeps the artifact it serves on its volume for its next start. One whose artifact
+download the builder's stop cut short tries again at its next poll.
+Kubernetes' default `terminationGracePeriodSeconds` of 30 s covers the defaults.
 
 ## Metrics
 
@@ -200,7 +234,8 @@ thread, as marco's op histograms are.
 | `seek_viewer_builds_unkept_total` | | Builds used for their query but not cached, as a follow event for the viewer came during or just before marco's read |
 | `seek_viewer_build_seconds`, `seek_viewer_keys_seconds`, `seek_viewer_follows` | | A viewer's entry from marco, its keys found in an artifact, and each built viewer's follow count |
 | `seek_marco_seconds` | `method`: `filter`, `list_out`, `intersect`, `counts` | |
-| `seek_marco_errors_total` | `method`, `kind`: `timeout`, `unavailable`, `other` | |
+| `seek_marco_errors_total` | `method`, `kind`: `timeout`, `unavailable`, `other` | Calls that failed, their retry included |
+| `seek_marco_retries_total` | `method` | Calls tried a second time on a fresh connection. A slot's connection is replaced at most once a second |
 | `seek_artifact_info` | `version` | 1 for the artifact served |
 | `seek_artifact_built_timestamp_seconds`, `seek_artifact_cursor_timestamp_seconds`, `seek_artifact_age_seconds` | | |
 | `seek_artifact_build_seconds`, `seek_artifact_actors`, `seek_artifact_mapped_bytes` | | |
@@ -212,7 +247,7 @@ thread, as marco's op histograms are.
 | `seek_overlay_actors`, `seek_overlay_keys`, `seek_overlay_bytes`, `seek_ring_entries` | | The live overlay, and the changes kept for the next swap |
 | `seek_jetstream_events_total` | `kind`: `profile`, `identity`, `account`, `follow`, `skipped` | |
 | `seek_jetstream_lag_seconds`, `seek_jetstream_cursor_timestamp_seconds` | | |
-| `seek_jetstream_reconnects_total`, `seek_jetstream_decode_errors_total`, `seek_jetstream_gaps_total` | | |
+| `seek_jetstream_reconnects_total`, `seek_jetstream_decode_errors_total`, `seek_jetstream_gaps_total`, `seek_jetstream_stuck_total` | | |
 | `seek_ingest_panics_total` | | Changes that panicked and were skipped (a bug) |
 | `seek_verify_queue` | | Handles waiting |
 | `seek_verify_checks_total` | `result`: `ok`, `mismatch`, `error`, `rate_limited`; `method`: `did_doc`, `dns`, `well_known` | |
