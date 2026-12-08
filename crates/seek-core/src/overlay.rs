@@ -219,18 +219,6 @@ impl Overlay {
         self.put(id, a);
     }
 
-    /// The folded handle the actor is indexed under now, if any (cut as keys are).
-    pub fn handle_key(&self, base: &Index, did: &str) -> Option<Vec<u8>> {
-        let id = self.id_of(base, &key_of(did))?;
-        let mut out = None;
-        self.keys_of(base, id, |k, t| {
-            if t == HANDLE {
-                out = Some(k.to_vec());
-            }
-        });
-        out
-    }
-
     /// Overlay postings whose key starts with `q`, in key order.
     pub fn range<'a>(&'a self, q: &'a [u8]) -> impl Iterator<Item = (&'a [u8], u32)> + 'a {
         let start: (Box<[u8]>, u32) = (q.into(), 0);
@@ -277,7 +265,6 @@ mod tests {
         assert!(matches(&ov, "alice").is_empty());
         assert_eq!(matches(&ov, "example"), vec![alice]);
         assert_eq!(ov.exact_handles(fold("zed.example.com").as_bytes()).count(), 1);
-        assert_eq!(ov.handle_key(&ix, &ps[0].did).unwrap(), b"zed example com");
         assert_eq!(ov.handle_hash(&ix, alice), crate::index::handle_hash("zed.example.com"));
 
         ov.set_handle(&ix, &ps[0].did, None);

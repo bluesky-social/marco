@@ -259,7 +259,7 @@ thread, as marco's op histograms are.
 | `seek_jetstream_lag_seconds`, `seek_jetstream_cursor_timestamp_seconds` | | |
 | `seek_jetstream_reconnects_total`, `seek_jetstream_decode_errors_total`, `seek_jetstream_gaps_total`, `seek_jetstream_stuck_total` | | |
 | `seek_ingest_panics_total` | | Changes that panicked and were skipped (a bug) |
-| `seek_verify_queue` | | Handles waiting |
+| `seek_verify_queue` | | Handles queued, being checked, or waiting out a retry's backoff or cooldown |
 | `seek_verify_checks_total` | `result`: `ok`, `mismatch`, `error`, `rate_limited`; `method`: `did_doc`, `dns`, `well_known` | |
 | `seek_verify_seconds` | `method` | |
 | `seek_builder_step_seconds`, `seek_builder_step_last_seconds` | `step`: `ingest`, `mirror`, `pagerank`, `ranks`, `build`, `verify`, `upload`, `state` | |
